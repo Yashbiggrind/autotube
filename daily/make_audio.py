@@ -169,8 +169,11 @@ def main():
         words = asyncio.run(tts_continuous(narration, mp3, voice, rate, pitch))
         run(["ffmpeg", "-y", "-loglevel", "error", "-i", mp3, "-ar", str(SR), "-ac", "1", wav])
     except Exception as e:
-        print("EDGE_TTS_FAILED_FALLBACK_SAPI:", e)
-        sapi_offline_tts(narration, wav)
+        print("EDGE_TTS_FAILED_FALLBACK:", e)
+        if os.name == "nt":
+            sapi_offline_tts(narration, wav)
+        else:
+            subprocess.run(["espeak-ng", "-w", wav, narration], check=True)
         data, sr = read_wav_mono(wav)
         tokens = narration.split()
         dur = len(data) / sr

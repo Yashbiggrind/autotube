@@ -1,6 +1,6 @@
 import argparse, glob, json, os, subprocess, sys, time
 
-ROOT = r"C:\Users\Vansh\AutoTube"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DAILY = os.path.join(ROOT, "daily")
 PY = os.path.join(ROOT, ".venv", "Scripts", "python.exe")
 if not os.path.exists(PY):

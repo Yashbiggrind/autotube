@@ -1,5 +1,5 @@
 import os, json, sys
-ROOT = r"C:\Users\Vansh\AutoTube"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DAILY = os.path.join(ROOT, "daily")
 sys.path.insert(0, ROOT)
 os.chdir(ROOT)

@@ -14,7 +14,7 @@ if not os.path.exists(BLENDER_BIN):
     subprocess.run(
         "DEBIAN_FRONTEND=noninteractive apt-get update -qq && "
         "apt-get install -y -qq libx11-6 libxi6 libxxf86vm1 libxfixes3 "
-        "libxrender1 libgl1 libsm6 libxkbcommon0 libegl1",
+        "libxrender1 libgl1 libsm6 libxkbcommon0 libegl1 ffmpeg fonts-dejavu-core",
         shell=True, check=False
     )
     url = "https://download.blender.org/release/Blender5.3/blender-5.3.1-linux-x64.tar.xz"
