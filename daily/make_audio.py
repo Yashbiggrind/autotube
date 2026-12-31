@@ -1,3 +1,4 @@
+import time
 import asyncio, json, math, os, subprocess, sys, wave
 import numpy as np
 
@@ -144,6 +145,46 @@ def build_word_captions(words, offset=0.25):
         entries.append((cur_start, cur_end, " ".join(cur)))
     return entries
 
+
+def tts_with_fallback(text, mp3_path, voice, rate, pitch, wav_path):
+    voices = [voice, "en-US-AndrewMultilingualNeural", "en-US-ChristopherNeural",
+              "en-US-GuyNeural", "en-US-AriaNeural", "en-US-JennyNeural"]
+    seen = []
+    for v in voices:
+        if not v or v in seen:
+            continue
+        seen.append(v)
+        try:
+            words = asyncio.run(tts_continuous(text, mp3_path, v, rate, pitch))
+            if words:
+                run(["ffmpeg", "-y", "-loglevel", "error", "-i", mp3_path, "-ar", str(SR), "-ac", "1", wav_path])
+                return words
+        except Exception as e:
+            print(f"EDGE_TTS_VOICE_FAILED {v}: {e}", flush=True)
+            time.sleep(2)
+    try:
+        from gtts import gTTS
+        gTTS(text=text, lang="en", slow=False).save(mp3_path)
+        run(["ffmpeg", "-y", "-loglevel", "error", "-i", mp3_path, "-ar", str(SR), "-ac", "1", wav_path])
+        data, sr = read_wav_mono(wav_path)
+        tokens = [w for w in text.split() if w.strip()]
+        vdur = len(data) / sr if sr else 0
+        step = vdur / max(1, len(tokens))
+        words = [(tok, i * step, (i + 1) * step) for i, tok in enumerate(tokens)]
+        print("GTTS_FALLBACK_OK", flush=True)
+        return words
+    except Exception as ge:
+        print("GTTS_FAILED:", ge, flush=True)
+    if os.name == "nt":
+        sapi_offline_tts(text, wav_path)
+    else:
+        subprocess.run(["espeak-ng", "-w", wav_path, text], check=True)
+    data, sr = read_wav_mono(wav_path)
+    tokens = [w for w in text.split() if w.strip()]
+    vdur = len(data) / sr if sr else 0
+    step = vdur / max(1, len(tokens))
+    return [(tok, i * step, (i + 1) * step) for i, tok in enumerate(tokens)]
+
 def main():
     global DURATION
     spec = json.load(open(os.path.join(DAILY, "job_spec.json"), encoding="utf-8-sig"))
@@ -164,24 +205,8 @@ def main():
 
     mp3 = os.path.join(AUDIO, "narration.mp3")
     wav = os.path.join(AUDIO, "narration.wav")
-    words = []
-    try:
-        words = asyncio.run(tts_continuous(narration, mp3, voice, rate, pitch))
-        run(["ffmpeg", "-y", "-loglevel", "error", "-i", mp3, "-ar", str(SR), "-ac", "1", wav])
-    except Exception as e:
-        print("EDGE_TTS_FAILED_FALLBACK:", e)
-        try:
-            from gtts import gTTS
-            gTTS(text=narration, lang="en", slow=False).save(mp3)
-            run(["ffmpeg", "-y", "-loglevel", "error", "-i", mp3, "-ar", str(SR), "-ac", "1", wav])
-            print("GTTS_FALLBACK_OK")
-        except Exception as ge:
-            print("GTTS_FAILED_FALLBACK:", ge)
-            if os.name == "nt":
-                sapi_offline_tts(narration, wav)
-            else:
-                subprocess.run(["espeak-ng", "-w", wav, narration], check=True)
-        data, sr = read_wav_mono(wav)
+    words = tts_with_fallback(narration, mp3, voice, rate, pitch, wav)
+    data, sr = read_wav_mono(wav)
         tokens = narration.split()
         dur = len(data) / sr
         step = dur / max(1, len(tokens))

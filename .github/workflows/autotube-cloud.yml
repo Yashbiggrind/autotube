@@ -2,7 +2,7 @@ name: autotube-cloud
 
 on:
   schedule:
-    - cron: "0 * * * *"   # hourly trigger; workflow enforces 1h cooldown
+    - cron: "0 * * * *"
   workflow_dispatch: {}
 
 concurrency:
@@ -47,7 +47,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-dejavu-core espeak-ng
           pip install -r requirements.txt
-          pip install gTTS edge-tts numpy scipy soundfile kaggle requests feedparser python-dotenv google-genai google-api-python-client google-auth-oauthlib google-auth-httplib2
+          pip install edge-tts gTTS numpy scipy soundfile kaggle requests feedparser python-dotenv google-genai google-api-python-client google-auth-oauthlib google-auth-httplib2
 
       - name: Write cloud credentials
         if: steps.cooldown.outputs.skip != '1'
@@ -75,6 +75,10 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          NICHE: ${{ vars.NICHE || 'science' }}
+          SEARCH_QUERIES: ${{ vars.SEARCH_QUERIES || 'ocean depth,space discovery,largest structures' }}
+          REDDIT_SUBS: ${{ vars.REDDIT_SUBS || 'todayilearned,space' }}
+          USE_HACKERNEWS: ${{ vars.USE_HACKERNEWS || '1' }}
         run: |
           python daily/find_topic.py
           python daily/make_audio.py
@@ -85,37 +89,79 @@ jobs:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
         run: |
           rm -rf job_dataset
-          mkdir -p job_dataset/scripts
+          mkdir -p job_dataset
           cp daily/job_spec.json job_dataset/
           cp daily/audio/mix_final.wav job_dataset/
           cp daily/audio/captions.srt job_dataset/
-          cp daily/render_cloud.py job_dataset/scripts/
+          cp daily/render_cloud.py job_dataset/render_cloud.py
           cat > job_dataset/dataset-metadata.json <<EOF
           {"title":"autotube-job","id":"${KAGGLE_USERNAME}/autotube-job","licenses":[{"name":"CC0-1.0"}]}
           EOF
-          (kaggle datasets create -p job_dataset) || (kaggle datasets version -p job_dataset -m "job update")
-          sleep 20
+          (kaggle datasets create -p job_dataset) || (kaggle datasets version -p job_dataset -m "job update $(date +%s)")
+          sleep 25
 
       - name: Push Kaggle cloud render kernel
         if: steps.cooldown.outputs.skip != '1'
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
         run: |
-          sed -i "s/__KAGGLE_USER__/${KAGGLE_USERNAME}/g" kaggle_kernel/kernel-metadata.json
+          kaggle kernels delete "${KAGGLE_USERNAME}/autotube-cloud" -y || true
+          kaggle kernels delete "${KAGGLE_USERNAME}/autotube-cloud-render" -y || true
+          sed -i "s/__KAGGLE_USER__/${KAGGLE_USERNAME}/g" kaggle_kernel/kernel-metadata.json || true
           kaggle kernels push -p kaggle_kernel
 
-      - name: Wait for Kaggle render
+      - name: Watchdog ? wait for Kaggle render (auto-restart if queued > 1h)
         if: steps.cooldown.outputs.skip != '1'
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
         run: |
-          for i in $(seq 1 240); do
-            out=$(kaggle kernels status "${KAGGLE_USERNAME}/autotube-cloud" 2>&1 || true)
-            echo "$out"
-            echo "$out" | grep -qi "complete" && break
-            echo "$out" | grep -qiE "error|failed|cancel" && exit 1
+          set -uo pipefail
+          KERNEL="${KAGGLE_USERNAME}/autotube-cloud"
+          MAX_TOTAL_MIN=360
+          QUEUED_RESTART_MIN=60
+          queued_min=0
+          total_min=0
+
+          echo "Watchdog started for $KERNEL (restart after ${QUEUED_RESTART_MIN}m QUEUED, total cap ${MAX_TOTAL_MIN}m)"
+
+          while [ "$total_min" -lt "$MAX_TOTAL_MIN" ]; do
+            total_min=$((total_min + 1))
+            OUT=$(kaggle kernels status "$KERNEL" 2>&1 || true)
+            echo "[$total_min/${MAX_TOTAL_MIN}m] $OUT"
+
+            if echo "$OUT" | grep -qiE "COMPLETE"; then
+              echo "Kernel COMPLETE after ${total_min} minutes."
+              exit 0
+            fi
+
+            if echo "$OUT" | grep -qiE "ERROR|FAILED|CANCELED|CANCELLED"; then
+              echo "Kernel entered terminal failure state."
+              exit 1
+            fi
+
+            if echo "$OUT" | grep -qiE "QUEUED"; then
+              queued_min=$((queued_min + 1))
+              echo "Queued for ${queued_min}m"
+              if [ "$queued_min" -ge "$QUEUED_RESTART_MIN" ]; then
+                echo ">>> STUCK IN QUEUE FOR ${queued_min}m ? RESTARTING KERNEL <<<"
+                kaggle kernels delete "$KERNEL" -y || true
+                sleep 10
+                sed -i "s/__KAGGLE_USER__/${KAGGLE_USERNAME}/g" kaggle_kernel/kernel-metadata.json || true
+                kaggle kernels push -p kaggle_kernel || echo "Re-push failed, will retry after queue reset"
+                queued_min=0
+                sleep 30
+              fi
+            else
+              if echo "$OUT" | grep -qiE "RUNNING|STARTING"; then
+                queued_min=0
+              fi
+            fi
+
             sleep 60
           done
+
+          echo "Watchdog timed out after ${MAX_TOTAL_MIN} minutes."
+          exit 1
 
       - name: Download rendered MP4
         if: steps.cooldown.outputs.skip != '1'
