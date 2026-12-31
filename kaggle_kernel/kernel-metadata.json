@@ -1,6 +1,6 @@
 {
   "id": "yashbassta/autotube-cloud",
-  "title": "AutoTube Cloud Render",
+  "title": "autotube-cloud",
   "code_file": "run_cloud.py",
   "language": "python",
   "kernel_type": "script",
