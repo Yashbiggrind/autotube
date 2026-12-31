@@ -1,15 +1,15 @@
 {
-  "id": "__KAGGLE_USER__/autotube-cloud",
+  "id": "yashbassta/autotube-cloud",
   "title": "AutoTube Cloud Render",
   "code_file": "run_cloud.py",
   "language": "python",
   "kernel_type": "script",
-  "is_private": true,
+  "is_private": false,
   "enable_gpu": true,
   "enable_internet": true,
   "dataset_sources": [
-    "__KAGGLE_USER__/engine-blend",
-    "__KAGGLE_USER__/autotube-job"
+    "yashbassta/engine-blend",
+    "yashbassta/autotube-job"
   ],
   "kernel_sources": [],
   "competition_sources": []
