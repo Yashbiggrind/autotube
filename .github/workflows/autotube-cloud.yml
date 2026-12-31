@@ -112,7 +112,7 @@ jobs:
             out=$(kaggle kernels status "${KAGGLE_USERNAME}/autotube-cloud" 2>&1 || true)
             echo "$out"
             echo "$out" | grep -qi "complete" && break
-            echo "$out" | grep -qi "error" && exit 1
+            echo "$out" | grep -qiE "error|failed|cancel" && exit 1
             sleep 60
           done
 

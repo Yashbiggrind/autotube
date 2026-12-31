@@ -126,7 +126,9 @@ if TEMPLATE == "engine-four-stroke":
         cam.rotation_euler = (look - cam.location).to_track_quat('-Z', 'Y').to_euler()
 
 else:
-    # Generic 3D scene
+    # CLEAR_DEFAULT_GENERIC
+    for _obj in list(bpy.data.objects):
+        bpy.data.objects.remove(_obj, do_unlink=True)
     title = spec.get("title") or spec.get("topic") or "3D Explainer"
     seed_val = abs(hash(title)) % (2**31 - 1)
     rng = random.Random(seed_val)
