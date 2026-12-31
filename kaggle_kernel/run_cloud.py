@@ -38,7 +38,9 @@ def find_one(pattern, must=True):
 SPEC = find_one("/kaggle/input/**/job_spec.json")
 AUDIO = find_one("/kaggle/input/**/mix_final.wav")
 CAPTIONS = find_one("/kaggle/input/**/captions.srt")
-RENDER_SCRIPT = find_one("/kaggle/input/**/scripts/render_cloud.py")
+RENDER_SCRIPT = find_one("/kaggle/input/**/render_cloud.py", must=False)
+if not RENDER_SCRIPT:
+    RENDER_SCRIPT = find_one("/kaggle/input/**/scripts/render_cloud.py")
 ENGINE_BLEND = find_one("/kaggle/input/**/engine.blend", must=False)
 
 spec = json.load(open(SPEC, encoding="utf-8-sig"))

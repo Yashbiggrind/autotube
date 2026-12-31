@@ -4,6 +4,8 @@ on:
   schedule:
     - cron: "0 * * * *"
   workflow_dispatch: {}
+  push:
+    branches: [main]
 
 concurrency:
   group: autotube-cloud
@@ -110,7 +112,7 @@ jobs:
           sed -i "s/__KAGGLE_USER__/${KAGGLE_USERNAME}/g" kaggle_kernel/kernel-metadata.json || true
           kaggle kernels push -p kaggle_kernel
 
-      - name: Watchdog ? wait for Kaggle render (auto-restart if queued > 1h)
+      - name: Watchdog - wait for Kaggle render (never interrupt RUNNING; restart if QUEUED >= 60m)
         if: steps.cooldown.outputs.skip != '1'
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
@@ -120,9 +122,11 @@ jobs:
           MAX_TOTAL_MIN=360
           QUEUED_RESTART_MIN=60
           queued_min=0
+          running_min=0
           total_min=0
 
-          echo "Watchdog started for $KERNEL (restart after ${QUEUED_RESTART_MIN}m QUEUED, total cap ${MAX_TOTAL_MIN}m)"
+          echo "Watchdog started for $KERNEL"
+          echo "Rule: NEVER interrupt RUNNING. Restart only if QUEUED >= ${QUEUED_RESTART_MIN}m. Total cap ${MAX_TOTAL_MIN}m."
 
           while [ "$total_min" -lt "$MAX_TOTAL_MIN" ]; do
             total_min=$((total_min + 1))
@@ -134,26 +138,30 @@ jobs:
               exit 0
             fi
 
+            if echo "$OUT" | grep -qiE "RUNNING|STARTING|BUILDING"; then
+              queued_min=0
+              running_min=$((running_min + 1))
+              echo "Kernel is actively RUNNING (${running_min}m). Watchdog will NOT interrupt."
+              sleep 60
+              continue
+            fi
+
             if echo "$OUT" | grep -qiE "ERROR|FAILED|CANCELED|CANCELLED"; then
-              echo "Kernel entered terminal failure state."
+              echo "Kernel entered terminal failure state: $OUT"
               exit 1
             fi
 
             if echo "$OUT" | grep -qiE "QUEUED"; then
               queued_min=$((queued_min + 1))
-              echo "Queued for ${queued_min}m"
+              echo "Kernel QUEUED for ${queued_min}m / ${QUEUED_RESTART_MIN}m threshold."
               if [ "$queued_min" -ge "$QUEUED_RESTART_MIN" ]; then
-                echo ">>> STUCK IN QUEUE FOR ${queued_min}m ? RESTARTING KERNEL <<<"
+                echo ">>> STUCK IN QUEUE FOR ${queued_min}m - RESTARTING KERNEL <<<"
                 kaggle kernels delete "$KERNEL" -y || true
                 sleep 10
                 sed -i "s/__KAGGLE_USER__/${KAGGLE_USERNAME}/g" kaggle_kernel/kernel-metadata.json || true
-                kaggle kernels push -p kaggle_kernel || echo "Re-push failed, will retry after queue reset"
+                kaggle kernels push -p kaggle_kernel || echo "Re-push failed; will retry next loop"
                 queued_min=0
                 sleep 30
-              fi
-            else
-              if echo "$OUT" | grep -qiE "RUNNING|STARTING"; then
-                queued_min=0
               fi
             fi
 

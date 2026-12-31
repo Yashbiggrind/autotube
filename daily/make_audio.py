@@ -1,5 +1,4 @@
-import time
-import asyncio, json, math, os, subprocess, sys, wave
+import asyncio, json, math, os, subprocess, sys, time, wave
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -45,7 +44,7 @@ def synth_bgm(dur=DURATION):
            0.04 * np.sin(2 * np.pi * 261.63 * t)) * (0.7 + 0.3 * np.sin(2 * np.pi * 0.12 * t))
     rng = np.random.default_rng(42)
     air = rng.normal(0, 1, n).astype(np.float32)
-    air = np.convolve(air, np.ones(480)/480, mode="same") * 0.055
+    air = np.convolve(air, np.ones(480) / 480, mode="same") * 0.055
     fade = np.minimum(1.0, t / 0.5) * np.minimum(1.0, (dur - t) / 0.8)
     mix = (sub + pad + air) * fade
     peak = np.max(np.abs(mix)) or 1.0
@@ -61,7 +60,7 @@ def synth_sfx(kind, dur=None):
     if kind == "whoosh":
         env = np.sin(np.pi * t / dur) ** 1.5
         sig = (noise * 0.35) * env
-        sig = np.convolve(sig, np.ones(180)/180, mode="same")
+        sig = np.convolve(sig, np.ones(180) / 180, mode="same")
     elif kind == "riser":
         env = (t / dur) ** 1.6
         freq = 180 + 680 * (t / dur) ** 2
@@ -74,11 +73,10 @@ def synth_sfx(kind, dur=None):
         d = min(dur, 0.22)
         tt = np.linspace(0, d, int(SR * d), endpoint=False)
         sig = (np.sin(2 * np.pi * 2200 * tt) * 0.35 + rng.normal(0, 0.5, tt.shape) * 0.4) * np.exp(-tt * 30)
-        t = tt
     elif kind == "exhaust":
         env = np.sin(np.pi * t / dur) ** 2
         sig = (noise * 0.3) * env
-        sig = np.convolve(sig, np.ones(320)/320, mode="same")
+        sig = np.convolve(sig, np.ones(320) / 320, mode="same")
     elif kind == "pop":
         env = np.exp(-t * 18) * np.minimum(1, t * 200)
         sig = 0.5 * np.sin(2 * np.pi * 440 * t) * env
@@ -114,37 +112,6 @@ def sapi_offline_tts(text, wav_path):
         "$s.Dispose()"
     )
     subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True)
-
-def srt_time(t):
-    ms = int(round(t * 1000))
-    h = ms // 3600000; ms %= 3600000
-    m = ms // 60000; ms %= 60000
-    s = ms // 1000; ms %= 1000
-    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
-
-def build_word_captions(words, offset=0.25):
-    if not words:
-        return []
-    entries = []
-    cur = []
-    cur_start = words[0][1] + offset
-    cur_end = words[0][2] + offset
-    for w, s, e in words:
-        s2, e2 = s + offset, e + offset
-        if not cur:
-            cur = [w]; cur_start, cur_end = s2, e2
-        else:
-            candidate = cur + [w]
-            cand_dur = e2 - cur_start
-            if len(candidate) <= 6 and cand_dur <= 1.7 and not cur[-1].endswith((".", "?", "!")):
-                cur = candidate; cur_end = e2
-            else:
-                entries.append((cur_start, cur_end, " ".join(cur)))
-                cur = [w]; cur_start, cur_end = s2, e2
-    if cur:
-        entries.append((cur_start, cur_end, " ".join(cur)))
-    return entries
-
 
 def tts_with_fallback(text, mp3_path, voice, rate, pitch, wav_path):
     voices = [voice, "en-US-AndrewMultilingualNeural", "en-US-ChristopherNeural",
@@ -185,6 +152,36 @@ def tts_with_fallback(text, mp3_path, voice, rate, pitch, wav_path):
     step = vdur / max(1, len(tokens))
     return [(tok, i * step, (i + 1) * step) for i, tok in enumerate(tokens)]
 
+def srt_time(t):
+    ms = int(round(t * 1000))
+    h = ms // 3600000; ms %= 3600000
+    m = ms // 60000; ms %= 60000
+    s = ms // 1000; ms %= 1000
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+def build_word_captions(words, offset=0.25):
+    if not words:
+        return []
+    entries = []
+    cur = []
+    cur_start = words[0][1] + offset
+    cur_end = words[0][2] + offset
+    for w, s, e in words:
+        s2, e2 = s + offset, e + offset
+        if not cur:
+            cur = [w]; cur_start, cur_end = s2, e2
+        else:
+            candidate = cur + [w]
+            cand_dur = e2 - cur_start
+            if len(candidate) <= 6 and cand_dur <= 1.7 and not cur[-1].endswith((".", "?", "!")):
+                cur = candidate; cur_end = e2
+            else:
+                entries.append((cur_start, cur_end, " ".join(cur)))
+                cur = [w]; cur_start, cur_end = s2, e2
+    if cur:
+        entries.append((cur_start, cur_end, " ".join(cur)))
+    return entries
+
 def main():
     global DURATION
     spec = json.load(open(os.path.join(DAILY, "job_spec.json"), encoding="utf-8-sig"))
@@ -205,26 +202,14 @@ def main():
 
     mp3 = os.path.join(AUDIO, "narration.mp3")
     wav = os.path.join(AUDIO, "narration.wav")
+
     words = tts_with_fallback(narration, mp3, voice, rate, pitch, wav)
     data, sr = read_wav_mono(wav)
-        tokens = narration.split()
-        dur = len(data) / sr
-        step = dur / max(1, len(tokens))
-        words = [(tok, i * step, (i + 1) * step) for i, tok in enumerate(tokens)]
 
-    data, sr = read_wav_mono(wav)
     if sr != SR:
         wav2 = os.path.join(AUDIO, "narration_48k.wav")
         run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-ar", str(SR), "-ac", "1", wav2])
         data, sr = read_wav_mono(wav2)
-
-    if not words:
-        tokens = [w for w in narration.split() if w.strip()]
-        vdur = len(data) / SR
-        if tokens and vdur > 0:
-            step = vdur / len(tokens)
-            words = [(tok, i * step, (i + 1) * step) for i, tok in enumerate(tokens)]
-        print("WORD_TIMINGS_FALLBACK_USED:", len(words), flush=True)
 
     target_voice_dur = duration - 1.2
     voice_dur = len(data) / SR
@@ -235,6 +220,14 @@ def main():
         data, sr = read_wav_mono(wav_fit)
         scale = 1.0 / tempo
         words = [(w, s * scale, e * scale) for (w, s, e) in words]
+
+    if not words:
+        tokens = [w for w in narration.split() if w.strip()]
+        vdur = len(data) / SR
+        if tokens and vdur > 0:
+            step = vdur / len(tokens)
+            words = [(tok, i * step, (i + 1) * step) for i, tok in enumerate(tokens)]
+        print("WORD_TIMINGS_FALLBACK_USED:", len(words), flush=True)
 
     master = np.zeros(total_n, dtype=np.float32)
     voice_offset = 0.25
