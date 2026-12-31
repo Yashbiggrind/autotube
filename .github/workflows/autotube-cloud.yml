@@ -1,0 +1,145 @@
+name: autotube-cloud
+
+on:
+  schedule:
+    - cron: "0 * * * *"   # hourly trigger; workflow enforces 1h cooldown
+  workflow_dispatch: {}
+
+concurrency:
+  group: autotube-cloud
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    if: vars.AUTOTUBE_STOP != '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 420
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check 1-hour cooldown
+        id: cooldown
+        run: |
+          if [ -f last_run.txt ]; then
+            last=$(cat last_run.txt)
+            now=$(date +%s)
+            diff=$((now - last))
+            if [ "$diff" -lt 3600 ]; then
+              echo "Cooldown active: ${diff}s since last video"
+              echo "skip=1" >> $GITHUB_OUTPUT
+            else
+              echo "skip=0" >> $GITHUB_OUTPUT
+            fi
+          else
+            echo "skip=0" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Install system + Python deps
+        if: steps.cooldown.outputs.skip != '1'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          pip install -r requirements.txt
+          pip install edge-tts numpy scipy soundfile kaggle requests feedparser python-dotenv google-genai google-api-python-client google-auth-oauthlib google-auth-httplib2
+
+      - name: Write cloud credentials
+        if: steps.cooldown.outputs.skip != '1'
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+          YT_TOKEN_JSON: ${{ secrets.YT_TOKEN_JSON }}
+          CLIENT_SECRET_JSON: ${{ secrets.CLIENT_SECRET_JSON }}
+        run: |
+          mkdir -p ~/.kaggle
+          rm -f ~/.kaggle/kaggle.json ~/.kaggle/access_token
+          if [[ "$KAGGLE_KEY" == KGAT_* ]]; then
+            printf '%s' "$KAGGLE_KEY" > ~/.kaggle/access_token
+            chmod 600 ~/.kaggle/access_token
+          else
+            printf '{"username":"%s","key":"%s"}' "$KAGGLE_USERNAME" "$KAGGLE_KEY" > ~/.kaggle/kaggle.json
+            chmod 600 ~/.kaggle/kaggle.json
+          fi
+          printf '%s' "$YT_TOKEN_JSON" > token.json
+          printf '%s' "$CLIENT_SECRET_JSON" > client_secret.json
+
+      - name: Generate topic + script + audio
+        if: steps.cooldown.outputs.skip != '1'
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          python daily/find_topic.py
+          python daily/make_audio.py
+
+      - name: Prepare Kaggle job dataset
+        if: steps.cooldown.outputs.skip != '1'
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+        run: |
+          rm -rf job_dataset
+          mkdir -p job_dataset/scripts
+          cp daily/job_spec.json job_dataset/
+          cp daily/audio/mix_final.wav job_dataset/
+          cp daily/audio/captions.srt job_dataset/
+          cp daily/render_cloud.py job_dataset/scripts/
+          cat > job_dataset/dataset-metadata.json <<EOF
+          {"title":"autotube-job","id":"${KAGGLE_USERNAME}/autotube-job","licenses":[{"name":"CC0-1.0"}]}
+          EOF
+          (kaggle datasets create -p job_dataset) || (kaggle datasets version -p job_dataset -m "job update")
+
+      - name: Push Kaggle cloud render kernel
+        if: steps.cooldown.outputs.skip != '1'
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+        run: |
+          sed -i "s/__KAGGLE_USER__/${KAGGLE_USERNAME}/g" kaggle_kernel/kernel-metadata.json
+          kaggle kernels push -p kaggle_kernel
+
+      - name: Wait for Kaggle render
+        if: steps.cooldown.outputs.skip != '1'
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+        run: |
+          for i in $(seq 1 240); do
+            out=$(kaggle kernels status "${KAGGLE_USERNAME}/autotube-cloud" 2>&1 || true)
+            echo "$out"
+            echo "$out" | grep -qi "complete" && break
+            echo "$out" | grep -qi "error" && exit 1
+            sleep 60
+          done
+
+      - name: Download rendered MP4
+        if: steps.cooldown.outputs.skip != '1'
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+        run: |
+          rm -rf cloud_out && mkdir cloud_out
+          kaggle kernels output "${KAGGLE_USERNAME}/autotube-cloud" -p cloud_out
+          find cloud_out -maxdepth 3 -type f -print
+
+      - name: Upload final video to YouTube
+        if: steps.cooldown.outputs.skip != '1'
+        env:
+          PRIVACY_STATUS: ${{ vars.PRIVACY_STATUS || 'private' }}
+        run: |
+          VIDEO=$(find cloud_out -name 'final.mp4' | head -n 1)
+          if [ -z "$VIDEO" ]; then echo "final.mp4 not found"; exit 1; fi
+          python daily/upload_daily.py --video "$VIDEO" --spec daily/job_spec.json
+
+      - name: Record last run + commit history
+        if: steps.cooldown.outputs.skip != '1'
+        run: |
+          date +%s > last_run.txt
+          git config user.name "autotube-bot"
+          git config user.email "autotube-bot@users.noreply.github.com"
+          git add history.json daily/job_spec.json last_run.txt || true
+          git commit -m "cloud video $(date -u +%Y%m%d_%H%M%S)" || echo "nothing to commit"
+          git push || true
