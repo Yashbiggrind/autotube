@@ -1,0 +1,16 @@
+{
+  "topic": "what happens if you hold in a sneeze",
+  "title": "What Happens If You Hold In A Sneeze?",
+  "description": "Holding in a sneeze sends pressure back into your body. Here is what can actually happen, and why doctors say let it out.",
+  "tags": ["science", "human body", "sneeze", "health", "shorts"],
+  "scenes": [
+    {"narration": "Your body is about to launch a sneeze at a hundred miles per hour.", "template": "character_talk", "camera": "push_in", "params": {"expression": "shocked", "gesture": "none", "bg": "room", "props": ["lungs", "clock"]}, "chips": [{"text": "SNEEZE!", "kind": "bad"}]},
+    {"narration": "Air pressure builds in your lungs, and your body prepares to fire.", "template": "xray_body", "camera": "sway", "params": {"breath": "normal", "bpm": 72, "bpm_end": 78, "labels": [{"text": "LUNGS", "target": "lungs"}, {"text": "DIAPHRAGM", "target": "diaphragm"}]}, "chips": [{"text": "AIR PRESSURE", "kind": "warn", "trend": "up"}]},
+    {"narration": "But if you pinch your nose and clamp your mouth shut, that pressure has nowhere to go.", "template": "xray_body", "camera": "shake", "params": {"breath": "strain", "bpm": 85, "bpm_end": 120, "labels": [{"text": "PRESSURE", "target": "head"}, {"text": "THROAT", "target": "diaphragm"}]}, "chips": [{"text": "NO ESCAPE", "kind": "bad"}]},
+    {"narration": "Pressure can back up into your ears, your sinuses, even your eyes.", "template": "bloodstream", "camera": "pull_out", "params": {"color": "red", "co2_rise": true, "speed": 1.4}, "chips": [{"text": "PRESSURE UP", "kind": "bad", "trend": "up"}, {"text": "RISK", "kind": "warn"}]},
+    {"narration": "In rare cases, doctors have documented a ruptured throat from holding a sneeze.", "template": "big_stat", "camera": "shake", "params": {"value": "100+", "label": "CASES REPORTED", "ring": 0.08, "icon": "warning", "theme": "red"}, "chips": [{"text": "RUPTURE RISK", "kind": "bad"}]},
+    {"narration": "A sneeze can spike pressure twenty times higher than normal breathing.", "template": "graph", "camera": "push_in", "params": {"title": "Sneeze pressure", "trend": "spike", "y_label": "PRESSURE", "x_label": "TIME", "danger_line": true, "theme": "red"}, "chips": []},
+    {"narration": "Your body is built to release it, not contain it.", "template": "timer", "camera": "pull_out", "params": {"end_seconds": 3, "label": "SNEEZE DURATION", "theme": "dark"}, "chips": []},
+    {"narration": "So next time, let it out, or cover it. Would you risk holding it in?", "template": "character_talk", "camera": "sway", "params": {"expression": "strained", "gesture": "point_up", "bg": "room", "props": ["warning", "bubble"]}, "chips": [{"text": "LET IT OUT", "kind": "bad"}]}
+  ]
+}

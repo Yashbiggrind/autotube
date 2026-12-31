@@ -1,0 +1,9 @@
+{"topic":"lies shrink you","title":"What If Every Lie Made You Shrink?","description":"A clumsy roommate learns that every lie shrinks him. Would you tell the truth?","tags":["whatif","story","animation"],
+"scenes":[
+{"narration":"Leo drops Maya's favorite jar, and he blames the wind.","template":"character_talk","camera":"push_in","params":{"expression":"shocked","gesture":"none","bg":"room","props":["warning"]},"chips":[{"text":"THE LIE","kind":"warn"}]},
+{"narration":"Instantly, he shrinks to a third of his height.","template":"big_stat","camera":"shake","params":{"value":"6ft to 2ft","label":"ONE LIE","ring":0.66,"icon":"arrow_down","theme":"red"},"chips":[{"text":"SHRINKING","kind":"bad"}]},
+{"narration":"Panicking, he blames the sleeping cat. Another lie, and he shrinks again.","template":"graph","camera":"pull_out","params":{"title":"Leo's height","trend":"down","y_label":"HEIGHT","x_label":"LIES","danger_line":true,"theme":"red"},"chips":[{"text":"LIE 2","kind":"bad","trend":"down"}]},
+{"narration":"Now he is a tiny target for playful paws, and one more lie would erase him.","template":"big_stat","camera":"push_in","params":{"value":"8 in","label":"TINY","ring":0.2,"icon":"warning","theme":"red"},"chips":[{"text":"DANGER","kind":"bad"}]},
+{"narration":"So he drops his pride and confesses the honest truth.","template":"character_talk","camera":"sway","params":{"expression":"worried","gesture":"point_up","bg":"room","props":[]},"chips":[{"text":"THE TRUTH","kind":"good"}]},
+{"narration":"Instantly, he is back to normal height, just in time to clean up. Would you have told the truth?","template":"big_stat","camera":"pull_out","params":{"value":"6 ft","label":"RESTORED","ring":1.0,"icon":"check","theme":"blue"},"chips":[{"text":"HONESTY WINS","kind":"good"}]}
+]}

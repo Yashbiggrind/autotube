@@ -1,0 +1,17 @@
+[autotube] 40 trend candidates
+[autotube] format: The one detail most people are missing about this story
+[llm] groq/openai/gpt-oss-120b/key0 OK
+[autotube] topic: Antarctic Dolly Worm | title: Traceback (most recent call last):
+  File "C:\Users\Vansh\AutoTube\pipeline.py", line 565, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\Vansh\AutoTube\pipeline.py", line 532, in main
+    log("topic:", plan["topic"], "| title:", plan["title"])
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Vansh\AutoTube\pipeline.py", line 63, in log
+    print("[autotube]", *a, flush=True)
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Vansh\AppData\Local\Python\pythoncore-3.14-64\Lib\encodings\cp1252.py", line 19, in encode
+    return codecs.charmap_encode(input,self.errors,encoding_table)[0]
+           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+UnicodeEncodeError: 'charmap' codec can't encode character '\u2011' in position 10: character maps to <undefined>

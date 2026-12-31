@@ -1,0 +1,43 @@
+{
+  "topic": "zombie apocalypse survival",
+  "title": "How Would YOU Survive A Zombie Apocalypse?",
+  "description": "It starts with one bite. Do you have a plan?",
+  "tags": ["zombie", "survival", "apocalypse", "shorts"],
+  "scenes": [
+    {
+      "narration": "It starts with one bite. Patient zero.",
+      "template": "stick_figure",
+      "camera": "push_in",
+      "params": {"expression": "scared", "bg": "apocalypse", "variant": "bitten"},
+      "chips": [{"text": "DAY 0", "kind": "bad", "trend": "down"}]
+    },
+    {
+      "narration": "Within hours, the city falls.",
+      "template": "stick_figure",
+      "camera": "shake",
+      "params": {"expression": "zombie", "bg": "apocalypse", "variant": "zombie"},
+      "chips": [{"text": "HOUR 6", "kind": "bad"}]
+    },
+    {
+      "narration": "Three days later, ninety percent are gone.",
+      "template": "big_stat",
+      "camera": "pull_out",
+      "params": {"value": "90%", "label": "GONE", "ring": 0.9, "icon": "warning", "theme": "red"},
+      "chips": []
+    },
+    {
+      "narration": "You have one chance. One plan.",
+      "template": "stick_figure",
+      "camera": "sway",
+      "params": {"expression": "determined", "bg": "apocalypse", "variant": "human"},
+      "chips": [{"text": "YOUR TURN", "kind": "warn"}]
+    },
+    {
+      "narration": "How would YOU survive?",
+      "template": "stick_figure",
+      "camera": "push_in",
+      "params": {"expression": "scared", "bg": "apocalypse", "variant": "human"},
+      "chips": [{"text": "COMMENT BELOW", "kind": "good"}]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+[
+ {"narration":"What happens if you hold your breath?","template":"character_talk","camera":"push_in",
+  "params":{"expression":"shocked","gesture":"none","bg":"room","props":["lungs","clock"]},"chips":[{"text":"HOLD BREATH","kind":"warn"}]},
+ {"narration":"For the first seconds, almost nothing. Your lungs are full of oxygen.","template":"xray_body","camera":"sway",
+  "params":{"breath":"hold","bpm":70,"bpm_end":78,"labels":[{"text":"LUNGS FULL","target":"lungs"},{"text":"HEART","target":"heart"}]},
+  "chips":[{"text":"OXYGEN","kind":"good"}]},
+ {"narration":"But carbon dioxide starts building up in your blood.","template":"bloodstream","camera":"pull_out",
+  "params":{"color":"red","co2_rise":true,"speed":1.2},"chips":[{"text":"CO2","kind":"bad","trend":"up"},{"text":"OXYGEN","kind":"good","trend":"down"}]},
+ {"narration":"Your diaphragm spasms as your brain screams for air.","template":"xray_body","camera":"shake",
+  "params":{"breath":"strain","bpm":90,"bpm_end":130,"labels":[{"text":"DIAPHRAGM SPASM","target":"diaphragm"}]},
+  "chips":[{"text":"CO2 ALARM","kind":"bad"},{"text":"HEART RATE","kind":"warn","trend":"up"}]},
+ {"narration":"Oxygen in your blood keeps dropping.","template":"graph","camera":"push_in",
+  "params":{"title":"Blood oxygen","trend":"down","y_label":"O2","x_label":"TIME","danger_line":true,"theme":"blue"},"chips":[]},
+ {"narration":"After about two minutes, most people give up.","template":"timer","camera":"pull_out",
+  "params":{"end_seconds":120,"label":"AVERAGE LIMIT","theme":"dark"},"chips":[]},
+ {"narration":"Push even further and your brain can switch you off.","template":"big_stat","camera":"shake",
+  "params":{"value":"3 MIN","label":"DANGER ZONE","ring":0.85,"icon":"warning","theme":"red"},"chips":[{"text":"BLACKOUT RISK","kind":"bad"}]},
+ {"narration":"Which is why you should never try this underwater. Would you last two minutes?","template":"character_talk","camera":"sway",
+  "params":{"expression":"strained","gesture":"point_up","bg":"water","props":["warning","bubble"]},"chips":[{"text":"NEVER DO THIS","kind":"bad"}]}
+]

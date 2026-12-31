@@ -1,0 +1,18 @@
+[autotube] 40 trend candidates
+[autotube] format: The one detail most people are missing about this story
+[llm] groq/openai/gpt-oss-120b/key0 OK
+[autotube] plan invalid: 'str' object has no attribute 'get'
+[llm] groq/openai/gpt-oss-120b/key0 OK
+[autotube] plan invalid: 'str' object has no attribute 'get'
+[llm] groq/openai/gpt-oss-120b/key0 failed (HTTP 429: {"error":{"message":"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_01m4kd1) -> parked 28s
+[llm] groq/openai/gpt-oss-20b/key0 OK
+[autotube] plan invalid: 'str' object has no attribute 'get'
+Traceback (most recent call last):
+  File "C:\Users\Vansh\AutoTube\pipeline.py", line 565, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\Vansh\AutoTube\pipeline.py", line 531, in main
+    plan = plan_video(cands, history)
+  File "C:\Users\Vansh\AutoTube\pipeline.py", line 266, in plan_video
+    raise RuntimeError("could not get a valid plan from the LLM")
+RuntimeError: could not get a valid plan from the LLM

@@ -1,0 +1,41 @@
+{
+  "templates": [
+    {
+      "id": "engine-four-stroke",
+      "kind": "engine",
+      "blend": "tools/blender-skills/engine-model/blender/engine.blend",
+      "script": "daily/render_local_eevee.py",
+      "keywords": [
+        "engine",
+        "car",
+        "motor",
+        "petrol",
+        "piston",
+        "fuel",
+        "combustion",
+        "crankshaft",
+        "turbo",
+        "vehicle",
+        "cylinder"
+      ],
+      "duration": 30,
+      "fps": 30,
+      "resolution": [
+        1080,
+        1920
+      ]
+    },
+    {
+      "id": "generic-3d",
+      "kind": "procedural",
+      "script": "daily/generic_3d_scene.py",
+      "keywords": [],
+      "duration": 30,
+      "fps": 30,
+      "resolution": [
+        1080,
+        1920
+      ]
+    }
+  ]
+}

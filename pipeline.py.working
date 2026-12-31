@@ -1,0 +1,571 @@
+from llm_chain import call_llm, call_llm_json, write_long_script, call_llm_long
+import sys, io
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+#!/usr/bin/env python3
+"""Free, automated YouTube Shorts pipeline.
+
+trends -> LLM script -> TTS voiceover -> stock footage -> FFmpeg edit -> YouTube upload
+
+Run:  python pipeline.py --no-upload   (test, makes the video only)
+      python pipeline.py               (full run, uploads)
+"""
+import argparse
+import asyncio
+import datetime as dt
+import json
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import requests
+
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv()
+except ImportError:
+    pass
+
+ROOT = Path(__file__).parent
+OUT = ROOT / "output"
+WORK = OUT / "work"
+HISTORY = ROOT / "history.json"
+
+# ---------- settings (all via environment / .env) ----------
+NICHE = os.getenv("NICHE", "AI and technology news explained simply")
+SEARCH_QUERIES = [q.strip() for q in os.getenv("SEARCH_QUERIES", "artificial intelligence,AI tools").split(",") if q.strip()]
+REDDIT_SUBS = [s.strip() for s in os.getenv("REDDIT_SUBS", "artificial,technology").split(",") if s.strip()]
+USE_HACKERNEWS = os.getenv("USE_HACKERNEWS", "1") == "1"
+VOICE = os.getenv("TTS_VOICE", "en-US-AriaNeural")
+TTS_RATE = os.getenv("TTS_RATE", "+5%")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+PRIVACY = os.getenv("PRIVACY_STATUS", "private")  # private -> review first, then switch to public
+CATEGORY_ID = os.getenv("CATEGORY_ID", "28")  # 28 = Science & Technology
+FALLBACK_QUERY = os.getenv("FALLBACK_QUERY", "technology")
+PAD = 0.3  # seconds of silence after each scene
+UA = {"User-Agent": "Mozilla/5.0 (autotube personal project)"}
+
+FORMATS = [
+    "Myth vs fact: bust a common misconception connected to the news",
+    "3 things you need to know, each with a concrete example",
+    "Explain it like I'm 12, built around one simple analogy",
+    "What this actually means for everyday people, with a clear point of view",
+    "Before vs after: what changed and why it matters",
+    "The one detail most people are missing about this story",
+]
+
+
+# ---------- helpers ----------
+def log(*a):
+    print("[autotube]", *a, flush=True)
+
+
+def run(cmd, cwd=None):
+    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    if r.returncode != 0:
+        log("COMMAND FAILED:", " ".join(map(str, cmd)))
+        log(r.stderr[-1500:])
+        raise RuntimeError("ffmpeg/ffprobe step failed")
+    return r.stdout
+
+
+def load_history():
+    if HISTORY.exists():
+        try:
+            return json.loads(HISTORY.read_text())
+        except Exception:
+            pass
+    return []
+
+
+# ---------- 1. trends ----------
+def fetch_candidates():
+    items = []
+
+    for q in SEARCH_QUERIES:
+        try:
+            url = f"https://news.google.com/rss/search?q={requests.utils.quote(q)}+when:1d&hl=en-US&gl=US&ceid=US:en"
+            import feedparser
+
+            feed = feedparser.parse(requests.get(url, headers=UA, timeout=20).content)
+            for e in feed.entries[:8]:
+                summ = re.sub(r"<[^>]+>", "", e.get("summary", ""))[:300]
+                items.append({"title": e.title, "source": "google_news", "summary": summ})
+        except Exception as ex:
+            log("google news failed:", q, ex)
+
+    if USE_HACKERNEWS:
+        try:
+            ids = requests.get("https://hacker-news.firebaseio.com/v0/topstories.json", timeout=20).json()[:20]
+            for i in ids:
+                s = requests.get(f"https://hacker-news.firebaseio.com/v0/item/{i}.json", timeout=20).json()
+                if s and s.get("title"):
+                    items.append({"title": s["title"], "source": "hackernews", "summary": f"{s.get('score', 0)} points"})
+        except Exception as ex:
+            log("hackernews failed:", ex)
+
+    for sub in REDDIT_SUBS:
+        try:
+            import feedparser
+
+            r = requests.get(f"https://www.reddit.com/r/{sub}/top/.rss?t=day", headers=UA, timeout=20)
+            feed = feedparser.parse(r.content)
+            for e in feed.entries[:8]:
+                items.append({"title": e.title, "source": f"reddit/{sub}", "summary": ""})
+        except Exception as ex:
+            log("reddit failed:", sub, ex)
+
+    seen, uniq = set(), []
+    for it in items:
+        key = it["title"].lower()[:60]
+        if key not in seen:
+            seen.add(key)
+            uniq.append(it)
+    log(f"{len(uniq)} trend candidates")
+    return uniq[:45]
+
+
+# ---------- 2. script (LLM) ----------
+def build_prompt(cands, history, fmt):
+    listing = "\n".join(f"{i}. [{c['source']}] {c['title']} - {c['summary']}" for i, c in enumerate(cands))
+    recent = "\n".join(f"- {h.get('topic', '')}" for h in history[-30:]) or "(none yet)"
+    return f"""You write scripts for a daily YouTube Shorts channel. Niche: {NICHE}.
+
+TRENDING CANDIDATES (today):
+{listing}
+
+ALREADY COVERED RECENTLY (do not repeat):
+{recent}
+
+TODAY'S FORMAT: {fmt}
+
+TASK: Pick the ONE candidate that best fits the niche and will interest a general audience, then write the video.
+
+RULES
+- Use ONLY facts present in the candidate's title/summary plus well-established general knowledge. Never invent statistics, quotes, names or dates. If details are thin, explain the concept and why it matters, and hedge honestly.
+- Add a genuine point of view or useful insight, not just a headline reread.
+- SKIP topics about health/medical advice, investing/finance advice, legal advice, elections/politics, or tragedies/violence. Pick another candidate.
+- Hook in the first sentence. End with a question that invites comments.
+- 6 to 8 scenes. Total narration 100 to 125 words (about 45 seconds spoken).
+- Narration is plain spoken English: no emojis, hashtags, markdown or stage directions.
+- visual_query = 1 to 3 words describing generic, filmable stock footage (e.g. "server room", "typing laptop", "city night"). No brand names or people's names.
+- title <= 70 characters, curious but truthful (no false clickbait).
+
+Return ONLY JSON with this shape:
+{{"chosen_index": 0, "topic": "short topic name", "title": "...", "description": "2-3 sentence description", "tags": ["tag1", "tag2"], "scenes": [{{"narration": "...", "visual_query": "..."}}]}}"""
+
+
+def call_groq(prompt):
+    import requests
+    import json
+    groq_key = os.environ.get("GROQ_API_KEY")
+    if not groq_key:
+        raise ValueError("GROQ_API_KEY not set")
+    url = "https://api.groq.com/openai/v1/chat/completions"
+    headers = {"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"}
+    data = {
+        "model": "openai/gpt-oss-120b",
+        "messages": [{"role": "user", "content": prompt}],
+        "response_format": {"type": "json_object"},
+        "temperature": 0.9
+    }
+    r = requests.post(url, headers=headers, json=data, timeout=60)
+    r.raise_for_status()
+    return r.json()["choices"][0]["message"]["content"]
+
+def _orig_call_llm(prompt):
+    import requests
+    import json
+    import os
+
+    # --- Provider 1: Gemini ---
+    try:
+        from google import genai
+        from google.genai import types
+        client = genai.Client(
+            api_key=os.environ.get("GEMINI_API_KEY"),
+            http_options=types.HttpOptions(api_version='v1beta')
+        )
+        r = client.models.generate_content(
+            model=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"),
+            contents=prompt,
+            config={"response_mime_type": "application/json", "temperature": 0.9},
+        )
+        txt = re.sub(r"^```(?:json)?|```$", "", r.text.strip(), flags=re.M).strip()
+        return json.loads(txt)
+    except Exception as e:
+        log(f"Gemini failed: {e}. Falling back to Groq...")
+
+    # --- Provider 2: Groq ---
+    try:
+        groq_key = os.environ.get("GROQ_API_KEY")
+        url = "https://api.groq.com/openai/v1/chat/completions"
+        headers = {"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"}
+        data = {
+            "model": "openai/gpt-oss-120b",
+            "messages": [{"role": "user", "content": prompt}],
+            "response_format": {"type": "json_object"},
+            "temperature": 0.9
+        }
+        r = requests.post(url, headers=headers, json=data, timeout=60)
+        r.raise_for_status()
+        txt = re.sub(r"^```(?:json)?|```$", "", r.json()["choices"][0]["message"]["content"].strip(), flags=re.M).strip()
+        return json.loads(txt)
+    except Exception as e:
+        log(f"Groq failed: {e}. Falling back to OpenRouter...")
+
+    # --- Provider 3: OpenRouter ---
+    try:
+        or_key = os.environ.get("OPENROUTER_API_KEY")
+        url = "https://openrouter.ai/api/v1/chat/completions"
+        headers = {"Authorization": f"Bearer {or_key}", "Content-Type": "application/json"}
+        data = {
+            "model": "openrouter/free", 
+            "messages": [{"role": "user", "content": prompt}],
+            "response_format": {"type": "json_object"}
+        }
+        r = requests.post(url, headers=headers, json=data, timeout=60)
+        r.raise_for_status()
+        txt = re.sub(r"^```(?:json)?|```$", "", r.json()["choices"][0]["message"]["content"].strip(), flags=re.M).strip()
+        return json.loads(txt)
+    except Exception as e:
+        log(f"OpenRouter failed: {e}.")
+
+    raise RuntimeError("All 3 AI providers (Gemini, Groq, OpenRouter) failed. Check keys and internet.")
+
+def validate_plan(plan):
+    scenes = plan.get("scenes") or []
+    if not 3 <= len(scenes) <= 12:
+        raise ValueError("bad scene count")
+    for s in scenes:
+        s["narration"] = re.sub(r"[*_#]", "", str(s.get("narration", ""))).strip()
+        s["visual_query"] = str(s.get("visual_query", "")).strip() or "abstract technology"
+        if not s["narration"]:
+            raise ValueError("empty narration")
+    words = sum(len(s["narration"].split()) for s in scenes)
+    if words > 150:
+        log(f"warning: script is {words} words, may exceed ~60s")
+    plan["topic"] = str(plan.get("topic") or plan.get("title") or "untitled")
+    plan["title"] = (str(plan.get("title") or plan["topic"]).strip())[:95]
+    plan["description"] = str(plan.get("description", "")).strip()
+    plan["tags"] = [str(t)[:30] for t in (plan.get("tags") or [])][:15]
+    return plan
+
+
+def plan_video(cands, history):
+    fmt = random.choice(FORMATS)
+    log("format:", fmt)
+    for attempt in range(3):
+        try:
+            return validate_plan(call_llm_json(build_prompt(cands, history, fmt)))
+        except Exception as ex:
+            log("plan invalid:", ex)
+    raise RuntimeError("could not get a valid plan from the LLM")
+
+
+# ---------- 3. voiceover (edge-tts, free, no key) ----------
+async def _tts_one(text, path):
+    """Synthesize one scene. Returns [(start_s, end_s, word), ...] (empty if unavailable)."""
+    import edge_tts
+
+    try:
+        comm = edge_tts.Communicate(text, VOICE, rate=TTS_RATE, boundary="WordBoundary")
+    except TypeError:  # older edge-tts: word boundaries are the default
+        comm = edge_tts.Communicate(text, VOICE, rate=TTS_RATE)
+    words = []
+    with open(path, "wb") as fh:
+        async for ch in comm.stream():
+            if ch["type"] == "audio":
+                fh.write(ch["data"])
+            elif ch["type"] == "WordBoundary":
+                s = ch["offset"] / 1e7  # 100-nanosecond ticks -> seconds
+                words.append((s, s + ch["duration"] / 1e7, ch["text"]))
+    if not Path(path).exists() or Path(path).stat().st_size < 1000:
+        raise RuntimeError("edge-tts returned no audio")
+    return words
+
+
+async def _tts_all(scenes, folder):
+    paths, timings = [], []
+    for i, s in enumerate(scenes):
+        p = folder / f"voice_{i}.mp3"
+        for attempt in range(4):
+            try:
+                timings.append(await _tts_one(s["narration"], p))
+                break
+            except Exception as ex:
+                log(f"tts scene {i} attempt {attempt + 1} failed: {ex}")
+                if attempt == 3:
+                    raise
+                await asyncio.sleep(3 * (attempt + 1))
+        paths.append(p)
+    return paths, timings
+
+
+def audio_duration(path):
+    out = run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(path)])
+    return float(out.strip())
+
+
+# ---------- 4. visuals (Pexels free API) ----------
+def fetch_clip(query, dest, used):
+    """Try the scene's query, then its first word, then a niche-wide fallback."""
+    tried = []
+    for q in (query, query.split()[0] if query.split() else "", FALLBACK_QUERY):
+        if q and q not in tried:
+            tried.append(q)
+            got = _fetch_clip_once(q, dest, used)
+            if got:
+                return got
+    return None
+
+
+def _fetch_clip_once(query, dest, used):
+    key = os.getenv("PEXELS_API_KEY")
+    if not key:
+        return None
+    try:
+        r = requests.get(
+            "https://api.pexels.com/videos/search",
+            headers={"Authorization": key},
+            params={"query": query, "orientation": "portrait", "size": "medium", "per_page": 10},
+            timeout=30,
+        )
+        vids = r.json().get("videos", [])
+        random.shuffle(vids)
+        for v in vids:
+            if v["id"] in used:
+                continue
+            files = [f for f in v.get("video_files", []) if f.get("file_type") == "video/mp4"]
+            good = [f for f in files if (f.get("height") or 0) >= 1280] or files
+            if not good:
+                continue
+            pick = min(good, key=lambda f: f.get("height") or 99999)  # smallest that is still HD
+            with requests.get(pick["link"], stream=True, timeout=60) as resp:
+                resp.raise_for_status()
+                with open(dest, "wb") as fh:
+                    for chunk in resp.iter_content(1 << 16):
+                        fh.write(chunk)
+            used.add(v["id"])
+            return dest
+    except Exception as ex:
+        log("pexels failed:", query, ex)
+    return None
+
+
+# ---------- 5. edit (FFmpeg) ----------
+def render_scene(clip, audio, total_dur, out):
+    vf = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=30"
+    if clip:
+        src = ["-stream_loop", "-1", "-i", str(clip)]
+    else:
+        src = ["-f", "lavfi", "-i", "color=c=0x111827:s=1080x1920:r=30"]
+    run(
+        ["ffmpeg", "-y", *src, "-i", str(audio), "-t", f"{total_dur:.3f}", "-vf", vf, "-af", "apad",
+         "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+         "-pix_fmt", "yuv420p", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "160k", str(out)]
+    )
+
+
+def srt_time(t):
+    ms = int(round(t * 1000))
+    h, ms = divmod(ms, 3600000)
+    m, ms = divmod(ms, 60000)
+    s, ms = divmod(ms, 1000)
+    return f"{h:02}:{m:02}:{s:02},{ms:03}"
+
+
+def _chunk_words(words, per=4):
+    """Group timed words into short caption chunks, breaking after sentence/comma punctuation."""
+    chunks, cur = [], []
+    for w in words:
+        cur.append(w)
+        if len(cur) >= per or re.search(r"[.,!?;:]$", w[2]):
+            chunks.append(cur)
+            cur = []
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
+def build_srt(scenes, audio_durs, timings=None, words_per_caption=4):
+    lines, n, t = [], 1, 0.0
+    for idx, (sc, d) in enumerate(zip(scenes, audio_durs)):
+        tm = timings[idx] if timings and idx < len(timings) else []
+        if tm:  # exact timings from the TTS engine
+            last_end = max(w[1] for w in tm)
+            k = d / last_end if last_end > d else 1.0  # never run past the audio
+            chunks = _chunk_words([(a * k, b * k, w) for a, b, w in tm], words_per_caption)
+            for ci, ch in enumerate(chunks):
+                s = ch[0][0]
+                e = chunks[ci + 1][0][0] if ci + 1 < len(chunks) else min(ch[-1][1] + 0.15, d + PAD)
+                lines.append(f"{n}\n{srt_time(t + s)} --> {srt_time(t + e)}\n{' '.join(w[2] for w in ch)}\n")
+                n += 1
+        else:  # fallback: spread words by character count
+            words = sc["narration"].split()
+            chunks = [" ".join(words[i:i + words_per_caption]) for i in range(0, len(words), words_per_caption)]
+            total_chars = sum(len(c) for c in chunks) or 1
+            cur = t
+            for c in chunks:
+                span = d * len(c) / total_chars
+                lines.append(f"{n}\n{srt_time(cur)} --> {srt_time(cur + span)}\n{c}\n")
+                n += 1
+                cur += span
+        t += d + PAD
+    return "\n".join(lines)
+
+
+def build_video(plan):
+    shutil.rmtree(WORK, ignore_errors=True)
+    WORK.mkdir(parents=True, exist_ok=True)
+    scenes = plan["scenes"]
+
+    log("generating voiceover...")
+    voices, timings = asyncio.run(_tts_all(scenes, WORK))
+    durs = [audio_duration(p) for p in voices]
+    log(f"total speech: {sum(durs):.1f}s")
+
+    log("rendering scenes...")
+    used, parts = set(), []
+    for i, (sc, v, d) in enumerate(zip(scenes, voices, durs)):
+        clip = _v2.make_clip(sc, WORK / f"clip_{i}.mp4", used, fetch_clip, d + PAD, i)
+        if not clip:
+            log(f"scene {i}: no stock clip for '{sc['visual_query']}', using plain background")
+        part = WORK / f"scene_{i}.mp4"
+        render_scene(clip, v, d + PAD, part)
+        parts.append(part.name)
+
+    (WORK / "list.txt").write_text("".join(f"file '{p}'\n" for p in parts))
+    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "list.txt", "-c", "copy", "joined.mp4"], cwd=WORK)
+
+    (WORK / "captions.srt").write_text(build_srt(scenes, durs, timings), encoding="utf-8")
+    style = ("FontName=DejaVu Sans,FontSize=11,Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,"
+             "BorderStyle=1,Outline=3,Shadow=0,Alignment=2,MarginV=55")
+    log("burning captions...")
+    run(["ffmpeg", "-y", "-i", "joined.mp4", "-vf", f"subtitles=captions.srt:force_style='{style}'",
+         "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-c:a", "copy",
+         "final.mp4"], cwd=WORK)
+
+    final = OUT / f"{dt.date.today().isoformat()}.mp4"
+    shutil.copy(WORK / "final.mp4", final)
+    log("video ready:", final)
+    return final
+
+
+# ---------- 6. upload ----------
+def upload(video, plan):
+    from googleapiclient.discovery import build
+    from googleapiclient.errors import HttpError
+    from googleapiclient.http import MediaFileUpload
+
+    from youtube_auth import get_credentials
+
+    yt = build("youtube", "v3", credentials=get_credentials())
+    desc = (plan["description"] + "\n\n#Shorts " + " ".join("#" + re.sub(r"\W", "", t) for t in plan["tags"][:3])).strip()
+    body = {
+        "snippet": {"title": plan["title"], "description": desc, "tags": plan["tags"], "categoryId": CATEGORY_ID},
+        "status": {"privacyStatus": PRIVACY, "selfDeclaredMadeForKids": False},
+    }
+    media = MediaFileUpload(str(video), mimetype="video/mp4", chunksize=8 * 1024 * 1024, resumable=True)
+    req = yt.videos().insert(part="snippet,status", body=body, media_body=media)
+    resp, fails = None, 0
+    while resp is None:
+        try:
+            status, resp = req.next_chunk()
+        except HttpError as ex:
+            if ex.resp.status in (500, 502, 503, 504) and fails < 5:
+                fails += 1
+                log(f"upload hiccup ({ex.resp.status}), retry {fails}/5")
+                time.sleep(5 * fails)
+                continue
+            raise
+        if status:
+            log(f"upload {int(status.progress() * 100)}%")
+    log(f"uploaded ({PRIVACY}): https://youtube.com/watch?v={resp['id']}")
+    return resp["id"]
+
+
+# ---------- main ----------
+DEMO_PLAN = {
+    "topic": "demo video",
+    "title": "Demo: how AutoTube builds a Short",
+    "description": "Test video generated by AutoTube.",
+    "tags": ["demo", "ai"],
+    "scenes": [
+        {"narration": "Here is a quick test of the automatic video pipeline.", "visual_query": "typing laptop"},
+        {"narration": "A script becomes a voice, the voice meets stock footage, and captions are burned in.", "visual_query": "city night"},
+        {"narration": "If you can see and hear this, the whole editing chain works. Does it?", "visual_query": "server room"},
+    ],
+}
+
+
+def need_env(*names):
+    missing = [n for n in names if not os.getenv(n)]
+    if missing:
+        sys.exit(f"Missing {', '.join(missing)}. Put it in your .env file (see .env.example). "
+                 f"Run  python doctor.py  to check your whole setup.")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--no-upload", action="store_true", help="make the video but do not upload")
+    ap.add_argument("--demo", action="store_true", help="skip trends + Gemini, use a built-in script (tests voice/footage/edit)")
+    args = ap.parse_args()
+
+    OUT.mkdir(exist_ok=True)
+    if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
+        sys.exit("FFmpeg not found. Install it (https://ffmpeg.org) and make sure `ffmpeg` works in a terminal.")
+    need_env("PEXELS_API_KEY")
+    history = load_history()
+
+    if args.demo:
+        plan = validate_plan(json.loads(json.dumps(DEMO_PLAN)))
+    else:
+        need_env("GEMINI_API_KEY")
+        cands = fetch_candidates()
+        if not cands:
+            sys.exit("No trend candidates found, check your internet connection.")
+        plan = plan_video(cands, history)
+    log("topic:", plan["topic"], "| title:", plan["title"])
+
+    video = build_video(plan)
+
+    if args.no_upload or args.demo:
+        log("not uploading (test run); history not updated")
+        return
+    vid = upload(video, plan)
+    history.append({"date": dt.date.today().isoformat(), "topic": plan["topic"], "title": plan["title"], "video_id": vid})
+    HISTORY.write_text(json.dumps(history[-200:], indent=2))
+
+
+# ===== AutoTube v2 hooks =====
+import visuals as _v2
+
+_orig_build_prompt = build_prompt
+
+
+def build_prompt(*args, **kwargs):
+    return _orig_build_prompt(*args, **kwargs) + _v2.STYLE_RULES
+
+
+_orig_build_video = build_video
+
+
+def build_video(plan):
+    _v2.enrich_plan(plan, call_llm)
+    return _orig_build_video(plan)
+# ===== end AutoTube v2 hooks =====
+
+
+
+if __name__ == "__main__":
+    main()

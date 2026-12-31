@@ -1,0 +1,14 @@
+[autotube] 40 trend candidates
+[autotube] format: What this actually means for everyday people, with a clear point of view
+[autotube] plan invalid: name 'call_llm' is not defined
+[autotube] plan invalid: name 'call_llm' is not defined
+[autotube] plan invalid: name 'call_llm' is not defined
+Traceback (most recent call last):
+  File "C:\Users\Vansh\AutoTube\pipeline.py", line 564, in <module>
+    main()
+    ~~~~^^
+  File "C:\Users\Vansh\AutoTube\pipeline.py", line 530, in main
+    plan = plan_video(cands, history)
+  File "C:\Users\Vansh\AutoTube\pipeline.py", line 265, in plan_video
+    raise RuntimeError("could not get a valid plan from the LLM")
+RuntimeError: could not get a valid plan from the LLM

@@ -1,0 +1,12 @@
+requests
+feedparser
+edge-tts
+google-genai
+python-dotenv
+google-api-python-client
+google-auth-oauthlib
+google-auth-httplib2
+numpy
+scipy
+soundfile
+kaggle

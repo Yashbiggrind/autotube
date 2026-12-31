@@ -1,0 +1,9 @@
+{"topic":"dehydration","title":"What Happens If You Stop Drinking Water?","description":"Three days without water.","tags":["water","dehydration","science"],
+"scenes":[
+{"narration":"Your body is drying out from the inside.","template":"character_talk","camera":"push_in","params":{"expression":"shocked","gesture":"none","bg":"outdoor","props":["drop"]},"chips":[{"text":"NO WATER","kind":"warn"}]},
+{"narration":"Your brain starts to shrink.","template":"xray_body","camera":"sway","params":{"breath":"normal","bpm":80,"bpm_end":95,"labels":[{"text":"BRAIN","target":"head"}]},"chips":[{"text":"BRAIN SHRINKS","kind":"bad"}]},
+{"narration":"Your blood thickens, forcing your heart to work twice as hard.","template":"bloodstream","camera":"pull_out","params":{"color":"red","co2_rise":true,"speed":0.6},"chips":[{"text":"BLOOD THICK","kind":"bad","trend":"up"}]},
+{"narration":"You lose almost five percent of your body weight in water.","template":"graph","camera":"push_in","params":{"title":"Water loss","trend":"down","y_label":"WATER","x_label":"DAYS","danger_line":true,"theme":"blue"},"chips":[]},
+{"narration":"Most people die after three days.","template":"big_stat","camera":"shake","params":{"value":"3","label":"DAYS","ring":0.95,"icon":"warning","theme":"red"},"chips":[{"text":"DEADLY","kind":"bad"}]},
+{"narration":"Drink water. Your life depends on it.","template":"character_talk","camera":"sway","params":{"expression":"strained","gesture":"point_up","bg":"outdoor","props":["drop"]},"chips":[{"text":"DRINK UP","kind":"good"}]}
+]}

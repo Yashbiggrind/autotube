@@ -1,0 +1,8 @@
+{"topic":"loud noise damage","title":"What Happens If You Stand Next To A Gunshot?","description":"140 decibels. Permanent damage in seconds.","tags":["hearing","noise","science"],
+"scenes":[
+{"narration":"One loud sound can destroy your hearing forever.","template":"character_talk","camera":"push_in","params":{"expression":"shocked","gesture":"none","bg":"outdoor","props":["bolt"]},"chips":[{"text":"140 DB","kind":"warn"}]},
+{"narration":"Inside your ear, tiny hair cells sense sound.","template":"xray_body","camera":"sway","params":{"breath":"normal","bpm":75,"bpm_end":80,"labels":[{"text":"INNER EAR","target":"head"}]},"chips":[{"text":"HAIR CELLS","kind":"info"}]},
+{"narration":"A gunshot hits hard enough to flatten them forever.","template":"graph","camera":"shake","params":{"title":"Hearing loss","trend":"spike","y_label":"VOLUME","x_label":"SECONDS","danger_line":true,"theme":"red"},"chips":[{"text":"DAMAGE","kind":"bad"}]},
+{"narration":"The damage is permanent.","template":"big_stat","camera":"pull_out","params":{"value":"100%","label":"PERMANENT","ring":1.0,"icon":"cross","theme":"red"},"chips":[{"text":"NO CURE","kind":"bad"}]},
+{"narration":"Cover your ears, or step away. Always.","template":"character_talk","camera":"sway","params":{"expression":"strained","gesture":"point_up","bg":"room","props":["warning"]},"chips":[{"text":"PROTECT EARS","kind":"good"}]}
+]}

@@ -1,0 +1,9 @@
+{"topic":"sleep deprivation","title":"What Happens If You Stop Sleeping?","description":"Day 3 and you start seeing things.","tags":["sleep","science"],
+"scenes":[
+{"narration":"What happens if you stop sleeping for days?","template":"character_talk","camera":"push_in","params":{"expression":"shocked","gesture":"none","bg":"room","props":["clock"]},"chips":[{"text":"NO SLEEP","kind":"warn"}]},
+{"narration":"The first night, you just feel tired.","template":"character_talk","camera":"sway","params":{"expression":"worried","gesture":"none","bg":"night","props":[]},"chips":[{"text":"NIGHT 1","kind":"info"}]},
+{"narration":"Your brain builds up adenosine, the sleep pressure chemical.","template":"xray_body","camera":"push_in","params":{"breath":"normal","bpm":72,"bpm_end":78,"labels":[{"text":"BRAIN","target":"head"}]},"chips":[{"text":"ADENOSINE","kind":"warn","trend":"up"}]},
+{"narration":"After two days, your memory starts to fail.","template":"graph","camera":"pull_out","params":{"title":"Memory","trend":"down","y_label":"RECALL","x_label":"HOURS","danger_line":true,"theme":"red"},"chips":[]},
+{"narration":"After three days, you start hallucinating.","template":"big_stat","camera":"shake","params":{"value":"72h","label":"HALLUCINATION","ring":0.75,"icon":"warning","theme":"red"},"chips":[{"text":"PSYCHOSIS","kind":"bad"}]},
+{"narration":"That is why sleep is not luxury. It is survival.","template":"character_talk","camera":"sway","params":{"expression":"strained","gesture":"point_up","bg":"room","props":["warning"]},"chips":[{"text":"SLEEP = LIFE","kind":"good"}]}
+]}

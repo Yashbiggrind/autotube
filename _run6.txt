@@ -1,0 +1,33 @@
+[autotube] 40 trend candidates
+[autotube] format: The one detail most people are missing about this story
+[llm] groq/openai/gpt-oss-120b/key0 OK
+[autotube] topic: Deep-Sea Clam Inside Urchin | title: The Clam That Lives Inside a Sea Urchin’s Throat, 5km Deep
+[autotube] generating voiceover...
+[autotube] total speech: 34.1s
+[autotube] rendering scenes...
+[autotube] scene 0: AI image
+[autotube] image provider pollinations attempt 1 failed: 402 Client Error: Payment Required for url: https://image.pollinations.ai/prompt/pressure%20gauge%2C%20cinematic%20styli
+[autotube] image provider pollinations attempt 2 failed: 402 Client Error: Payment Required for url: https://image.pollinations.ai/prompt/pressure%20gauge%2C%20cinematic%20styli
+[autotube] image provider gemini attempt 1 failed: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and 
+[autotube] image provider gemini attempt 2 failed: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and 
+[autotube] scene 1: Pixabay footage
+[autotube] image provider pollinations attempt 1 failed: 402 Client Error: Payment Required for url: https://image.pollinations.ai/prompt/cold%20water%2C%20cinematic%20stylized%
+[autotube] image provider pollinations attempt 2 failed: 402 Client Error: Payment Required for url: https://image.pollinations.ai/prompt/cold%20water%2C%20cinematic%20stylized%
+[autotube] image provider gemini attempt 1 failed: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and 
+[autotube] image provider gemini attempt 2 failed: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and 
+[autotube] scene 2: Pixabay footage
+[autotube] scene 3: AI image
+[autotube] image provider pollinations attempt 1 failed: 402 Client Error: Payment Required for url: https://image.pollinations.ai/prompt/urchin%20feeding%2C%20cinematic%20styli
+[autotube] image provider pollinations attempt 2 failed: 402 Client Error: Payment Required for url: https://image.pollinations.ai/prompt/urchin%20feeding%2C%20cinematic%20styli
+[autotube] image provider gemini attempt 1 failed: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and 
+[autotube] image provider gemini attempt 2 failed: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and 
+[autotube] scene 4: Pixabay footage
+[autotube] image provider pollinations attempt 1 failed: 402 Client Error: Payment Required for url: https://image.pollinations.ai/prompt/scientist%20microscope%2C%20cinematic%2
+[autotube] image provider pollinations attempt 2 failed: 402 Client Error: Payment Required for url: https://image.pollinations.ai/prompt/scientist%20microscope%2C%20cinematic%2
+[autotube] image provider gemini attempt 1 failed: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and 
+[autotube] image provider gemini attempt 2 failed: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check your plan and 
+[autotube] scene 5: Pixabay footage
+[autotube] scene 6: AI image
+[autotube] burning captions...
+[autotube] video ready: C:\Users\Vansh\AutoTube\output\2026-11-26.mp4
+[autotube] not uploading (test run); history not updated

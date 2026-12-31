@@ -1,0 +1,8 @@
+{"topic":"caffeine overdose","title":"What Happens If You Drink Too Much Coffee?","description":"The line between productive and poisoned.","tags":["caffeine","coffee","science"],
+"scenes":[
+{"narration":"Your body is about to overdose on caffeine.","template":"character_talk","camera":"push_in","params":{"expression":"shocked","gesture":"none","bg":"room","props":["clock"]},"chips":[{"text":"CAFFEINE","kind":"warn"}]},
+{"narration":"Your heart rate jumps within seconds.","template":"xray_body","camera":"sway","params":{"breath":"fast","bpm":90,"bpm_end":140,"labels":[{"text":"HEART","target":"heart"}]},"chips":[{"text":"BPM UP","kind":"bad","trend":"up"}]},
+{"narration":"Caffeine blocks adenosine, the chemical that tells you to rest.","template":"bloodstream","camera":"pull_out","params":{"color":"red","co2_rise":false,"speed":1.5},"chips":[{"text":"ADENOSINE","kind":"good","trend":"down"}]},
+{"narration":"But the half-life is six hours.","template":"timer","camera":"push_in","params":{"end_seconds":21600,"label":"HALF-LIFE","theme":"dark"},"chips":[]},
+{"narration":"Drink after 2 PM, and your sleep is ruined.","template":"character_talk","camera":"sway","params":{"expression":"worried","gesture":"point_up","bg":"night","props":["clock"]},"chips":[{"text":"NO LATE COFFEE","kind":"bad"}]}
+]}

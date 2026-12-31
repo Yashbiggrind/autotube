@@ -1,0 +1,1 @@
+Missing PEXELS_API_KEY. Put it in your .env file (see .env.example). Run  python doctor.py  to check your whole setup.
