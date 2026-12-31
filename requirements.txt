@@ -1,6 +1,7 @@
 requests
 feedparser
 edge-tts
+gTTS
 google-genai
 python-dotenv
 google-api-python-client

@@ -170,10 +170,17 @@ def main():
         run(["ffmpeg", "-y", "-loglevel", "error", "-i", mp3, "-ar", str(SR), "-ac", "1", wav])
     except Exception as e:
         print("EDGE_TTS_FAILED_FALLBACK:", e)
-        if os.name == "nt":
-            sapi_offline_tts(narration, wav)
-        else:
-            subprocess.run(["espeak-ng", "-w", wav, narration], check=True)
+        try:
+            from gtts import gTTS
+            gTTS(text=narration, lang="en", slow=False).save(mp3)
+            run(["ffmpeg", "-y", "-loglevel", "error", "-i", mp3, "-ar", str(SR), "-ac", "1", wav])
+            print("GTTS_FALLBACK_OK")
+        except Exception as ge:
+            print("GTTS_FAILED_FALLBACK:", ge)
+            if os.name == "nt":
+                sapi_offline_tts(narration, wav)
+            else:
+                subprocess.run(["espeak-ng", "-w", wav, narration], check=True)
         data, sr = read_wav_mono(wav)
         tokens = narration.split()
         dur = len(data) / sr
