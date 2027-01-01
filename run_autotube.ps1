@@ -4,19 +4,27 @@ Set-Location $AT
 $env:PYTHONIOENCODING = 'utf-8'
 $PY = Join-Path $AT '.venv\Scripts\python.exe'
 if (-not (Test-Path $PY)) { $PY = 'python' }
-
 $logDir = Join-Path $AT 'output\automation_logs'
 New-Item $logDir -ItemType Directory -Force | Out-Null
 $log = Join-Path $logDir ((Get-Date -Format 'yyyy-MM-dd_HH-mm-ss') + '.log')
 function L($m) { ((Get-Date).ToString('s') + ' ' + $m) | Out-File $log -Append -Encoding UTF8 }
 
-# 1) Normal run: pick a trending topic, write the script with the LLM chain, render, upload.
+$today = Get-Date -Format 'yyyy-MM-dd'
+$done = Get-ChildItem $logDir -Filter "$today*.log" -ErrorAction SilentlyContinue | Select-String -Pattern 'uploaded \(' -List
+if ($done) { L 'already uploaded today -> skip'; exit 0 }
+
+$online = $false
+for ($i = 0; $i -lt 40; $i++) {
+    try { [void][System.Net.Dns]::GetHostAddresses('api.groq.com'); [void][System.Net.Dns]::GetHostAddresses('speech.platform.bing.com'); $online = $true; break }
+    catch { Start-Sleep -Seconds 30 }
+}
+if (-not $online) { L 'no internet after 20 min -> exit 2'; exit 2 }
+
 L 'RUN START: trend-driven pipeline'
 & $PY pipeline.py 2>&1 | Out-File $log -Append -Encoding UTF8
 $rc = $LASTEXITCODE
 L "trend pipeline exit=$rc"
 
-# 2) Safety net: if every LLM or the trend sources failed, publish a stored storyboard instead.
 if ($rc -ne 0) {
     L 'trend pipeline failed -> using a stored storyboard'
     $names = @('demo','sneeze','zombie','sleep','caffeine','dehydration','noise','lie')
@@ -29,9 +37,9 @@ if ($rc -ne 0) {
         ($idx + 1) | Out-File $counter -Encoding ASCII -NoNewline
         L ('fallback storyboard: ' + (Split-Path $sb -Leaf))
         & $PY pipeline.py --storyboard $sb 2>&1 | Out-File $log -Append -Encoding UTF8
-        L "fallback exit=$LASTEXITCODE"
-    } else {
-        L 'no stored storyboards found'
+        $rc = $LASTEXITCODE
+        L "fallback exit=$rc"
     }
 }
-L 'RUN END'
+L "RUN END exit=$rc"
+exit $rc

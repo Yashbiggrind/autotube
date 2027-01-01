@@ -14,7 +14,7 @@ daily/*.err
 daily/*.mp4
 output/
 renders/
-work*/
+/work*/
 tools/
 *.bak
 *.bak-*

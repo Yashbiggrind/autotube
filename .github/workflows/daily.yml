@@ -1,0 +1,58 @@
+name: daily-video
+on:
+  workflow_dispatch: {}
+  # To enable the daily run, remove the leading "# " on the next 2 lines:
+  # schedule:
+  #   - cron: "30 13 * * *"   # 13:30 UTC = 19:00 IST
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-video
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - run: pip install -r requirements.txt
+      - name: Make and upload the video
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          YT_TOKEN_JSON: ${{ secrets.YT_TOKEN_JSON }}
+          PIPELINE_LLM_ORDER: groq,gemini,openrouter
+          GROQ_MODEL: ${{ vars.GROQ_MODEL || 'openai/gpt-oss-120b' }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-flash-latest' }}
+          OPENROUTER_MODEL: google/gemma-4-31b-it:free
+          NICHE: ${{ vars.NICHE || 'Real-world curiosities explained through original 3D simulations' }}
+          SEARCH_QUERIES: ${{ vars.SEARCH_QUERIES || 'ocean depth,space discovery,extreme engineering,largest structures,science discoveries' }}
+          REDDIT_SUBS: ${{ vars.REDDIT_SUBS || 'todayilearned,interestingasfuck,space,science' }}
+          USE_HACKERNEWS: "0"
+          PRIVACY_STATUS: ${{ vars.PRIVACY_STATUS || 'private' }}
+        run: python pipeline.py
+      - name: Save history
+        if: success()
+        run: |
+          git config user.name "autotube-bot"
+          git config user.email "autotube-bot@users.noreply.github.com"
+          git add history.json
+          git commit -m "update history" || echo "nothing to commit"
+          git push || true
+      - name: Keep output for debugging
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: autotube-output
+          path: output/
+          if-no-files-found: ignore
+          retention-days: 3
