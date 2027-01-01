@@ -1,44 +1,44 @@
-{
-  "id": "taiwan-explorer-2000-rovs-deep-sea-test",
-  "template_id": "generic-3d",
-  "title": "Explorer-2000 ROV Survives 1,000m Deep Dive - Taiwan's Breakthrough",
-  "description": "Dive into the abyss with Taiwan's new ROV. #DeepSea #TechInnovation #Explorer2000",
-  "topic": "Taiwan's Explorer-2000 ROV Completes 1,000-Metre Deep-Sea Test - International Business Times",
-  "duration": 30,
-  "fps": 30,
-  "resolution": [
-    1080,
-    1920
-  ],
-  "voice": "en-US-AndrewMultilingualNeural",
-  "rate": "+4%",
-  "pitch": "-2Hz",
-  "narration": "Ever wondered what lives 1,000 metres below the ocean? In just seconds, Taiwan's Explorer-2000 ROV dove into the abyss, lights flickering like fireflies in total darkness… The pressure crushed steel, yet this sleek robot sang on, capturing footage no human eye could ever see. Scientists gasped, investors cheered, and the world finally glimpsed the hidden frontier. This isn't just a test-it's a promise that the deep sea's secrets are finally within reach.",
-  "sfx": [
-    {
-      "t": 0.2,
-      "type": "whoosh"
-    },
-    {
-      "t": 3.5,
-      "type": "riser"
-    },
-    {
-      "t": 7.0,
-      "type": "spark"
-    },
-    {
-      "t": 12.0,
-      "type": "impact"
-    },
-    {
-      "t": 20.0,
-      "type": "ambient"
-    },
-    {
-      "t": 27.0,
-      "type": "pop"
-    }
-  ],
-  "created": "2026-12-31T23:35:45"
+﻿{
+    "id":  "taiwan-explorer-2000-rovs-deep-sea-test",
+    "title":  "Explorer-2000 ROV Survives 1,000m Deep Dive - Taiwan\u0027s Breakthrough",
+    "description":  "Dive into the abyss with Taiwan\u0027s new ROV. #DeepSea #TechInnovation #Explorer2000",
+    "topic":  "Taiwan\u0027s Explorer-2000 ROV Completes 1,000-Metre Deep-Sea Test - International Business Times",
+    "duration":  15,
+    "fps":  30,
+    "resolution":  [
+                       1080,
+                       1920
+                   ],
+    "voice":  "en-US-AndrewMultilingualNeural",
+    "rate":  "+4%",
+    "pitch":  "-2Hz",
+    "narration":  "Ever wondered what lives 1,000 metres below the ocean? In just seconds, Taiwan\u0027s Explorer-2000 ROV dove into the abyss, lights flickering like fireflies in total darknessâ€¦ The pressure crushed steel, yet this sleek robot sang on, capturing footage no human eye could ever see. Scientists gasped, investors cheered, and the world finally glimpsed the hidden frontier. This isn\u0027t just a test-it\u0027s a promise that the deep sea\u0027s secrets are finally within reach.",
+    "sfx":  [
+                {
+                    "t":  0.2,
+                    "type":  "whoosh"
+                },
+                {
+                    "t":  3.5,
+                    "type":  "riser"
+                },
+                {
+                    "t":  7.0,
+                    "type":  "spark"
+                },
+                {
+                    "t":  12.0,
+                    "type":  "impact"
+                },
+                {
+                    "t":  20.0,
+                    "type":  "ambient"
+                },
+                {
+                    "t":  27.0,
+                    "type":  "pop"
+                }
+            ],
+    "created":  "2026-12-31T23:35:45",
+    "template_id":  "engine-four-stroke"
 }

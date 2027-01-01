@@ -69,7 +69,7 @@ if template == "engine-four-stroke":
         "--spec", SPEC,
         "--w", "720", "--h", "1280",
         "--frames", str(total_frames), "--total", str(total_frames),
-        "--samples", "16", "--out", FRAMES_DIR
+        "--samples", "4", "--out", FRAMES_DIR
     ]
 else:
     cmd = [
@@ -79,7 +79,7 @@ else:
         "--spec", SPEC,
         "--w", "720", "--h", "1280",
         "--frames", str(total_frames), "--total", str(total_frames),
-        "--samples", "16", "--out", FRAMES_DIR
+        "--samples", "4", "--out", FRAMES_DIR
     ]
 
 print("Running cloud Blender render...", flush=True)
