@@ -116,7 +116,7 @@ jobs:
           set -uo pipefail
           KERNEL="${KAGGLE_USERNAME}/autotube-cloud"
           MAX_TOTAL_MIN=360
-          QUEUED_RESTART_MIN=60
+          QUEUED_RESTART_MIN=240
           queued_min=0
           running_min=0
           total_min=0
