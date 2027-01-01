@@ -11,14 +11,11 @@ on:
       samples:
         description: "Cycles samples"
         default: "12"
-
 permissions:
   contents: read
-
 concurrency:
   group: blackhole-render
   cancel-in-progress: false
-
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -40,7 +37,6 @@ jobs:
               f.write("chunks=" + json.dumps(chunks) + "\n")
           print(json.dumps(chunks))
           PY
-
   render:
     needs: plan
     runs-on: ubuntu-latest
@@ -51,7 +47,6 @@ jobs:
         chunk: ${{ fromJson(needs.plan.outputs.chunks) }}
     steps:
       - uses: actions/checkout@v4
-
       - name: Free disk space
         uses: jlumbroso/free-disk-space@v1.3.1
         with:
@@ -62,47 +57,42 @@ jobs:
           large-packages: true
           docker-images: true
           swap-storage: true
-
-      - name: Cache Blender
-        id: cache-blender
-        uses: actions/cache@v4
-        with:
-          path: /home/runner/blender
-          key: blender-5.3.1-linux-x64
-
       - name: Install Blender 5.3.1 + deps
-        if: steps.cache-blender.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq wget xz-utils libx11-6 libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libxkbcommon0 libegl1 ffmpeg fonts-dejavu-core
-          wget -q -O /tmp/blender.tar.xz https://download.blender.org/release/Blender5.3/blender-5.3.1-linux-x64.tar.xz
-          mkdir -p /home/runner/blender
-          tar -xf /tmp/blender.tar.xz -C /home/runner/blender --strip-components=1
-          chmod +x /home/runner/blender/blender
-          /home/runner/blender/blender --version | head -1
-
+          if [ ! -x /opt/blender/blender ]; then
+            wget -q -O /tmp/blender.tar.xz https://download.blender.org/release/Blender5.3/blender-5.3.1-linux-x64.tar.xz
+            mkdir -p /opt/blender
+            tar -xf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
+            chmod +x /opt/blender/blender
+          fi
+          /opt/blender/blender --version | head -1
+          test -x /opt/blender/blender
       - name: Download free 3D assets
         run: |
           mkdir -p assets
-          curl -L --fail --retry 3 -o assets/astronaut.glb https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/3D%20Models/Astronaut.glb || true
-          curl -L --fail --retry 3 -o assets/helmet.glb https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/master/2.0/DamagedHelmet/glTF-Binary/DamagedHelmet.glb || true
-          curl -L --fail --retry 3 -o assets/blackhole.glb https://huggingface.co/datasets/hxrrrrri/3d-interactive-assests/resolve/main/blackhole_blue.glb || true
+          curl -L --fail --retry 3 -o assets/xbot.glb https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Xbot.glb
+          curl -L --fail --retry 3 -o assets/robot.glb https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb
+          curl -L --fail --retry 3 -o assets/helmet.glb https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/master/2.0/DamagedHelmet/glTF-Binary/DamagedHelmet.glb
           curl -L --fail --retry 3 -o assets/space_night_1k.hdr https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/satara_night_1k.hdr || true
+          curl -L --fail --retry 3 -o assets/blackhole.glb https://huggingface.co/datasets/hxrrrrri/3d-interactive-assests/resolve/main/blackhole_blue.glb || true
+          curl -L --fail --retry 3 -o assets/astronaut.glb https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/3D%20Models/Astronaut.glb || true
           ls -lh assets
-
+          test -s assets/xbot.glb
       - name: Render frames
         run: |
-          /home/runner/blender/blender --factory-startup -b -P scenes/blackhole_3d.py -- \
+          /opt/blender/blender --factory-startup -b --python-exit-code 1 -P scenes/blackhole_3d.py -- \
             --start ${{ matrix.chunk.start }} --end ${{ matrix.chunk.end }} \
             --out frames --samples ${{ inputs.samples }} --w 1080 --h 1920
-
       - name: Upload frames
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: frames-${{ matrix.chunk.start }}-${{ matrix.chunk.end }}
           path: frames/
+          if-no-files-found: error
           retention-days: 1
-
   assemble:
     needs: render
     runs-on: ubuntu-latest
@@ -112,32 +102,26 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-
       - name: Install audio deps
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-dejavu-core espeak-ng
           pip install edge-tts gTTS numpy scipy soundfile
-
       - name: Download all frames
         uses: actions/download-artifact@v4
         with:
           pattern: frames-*
           merge-multiple: true
           path: frames
-
       - name: Verify frames
         run: |
           count=$(ls frames/f_*.png 2>/dev/null | wc -l)
           echo "Frames: $count"
           test "$count" -eq 900
-
       - name: Generate audio + captions
         run: python daily/make_audio_blackhole.py
-
       - name: Assemble final MP4
         run: bash daily/assemble_blackhole.sh
-
       - name: Upload final video
         uses: actions/upload-artifact@v4
         with:

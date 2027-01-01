@@ -57,7 +57,8 @@ try:
 except Exception:
     pass
 scene.view_settings.exposure = 0.15
-os.makedirs(a.out, exist_ok=True)
+OUT = os.path.abspath(a.out)
+os.makedirs(OUT, exist_ok=True)
 
 def set_new_interp(interp):
     try:
@@ -412,19 +413,29 @@ for i in range(260):
 bpy.ops.object.empty_add(type='PLAIN_AXES', location=(-4,-8,1.5))
 astro = bpy.context.object; astro.name = "Astronaut"
 
-astro_glb = import_glb(os.path.join(ASSETS, "astronaut.glb"))
+astro_glb = []
+for candidate in ("astronaut.glb", "xbot.glb", "robot.glb", "helmet.glb"):
+    astro_glb = import_glb(os.path.join(ASSETS, candidate))
+    if astro_glb:
+        print("ASTRONAUT_MODEL_USED:", candidate, flush=True)
+        break
 if astro_glb:
     normalize_group(astro_glb, 1.85, center=(0,0,0.9))
     for o in astro_glb:
         o.parent = astro
-        o.location = (o.location.x, o.location.y, o.location.z)
+        if o.type == 'ARMATURE' and bpy.data.actions:
+            try:
+                if o.animation_data is None:
+                    o.animation_data_create()
+                act = bpy.data.actions[0]
+                o.animation_data.action = act
+                for fc in act.fcurves:
+                    try: fc.modifiers.new('CYCLES')
+                    except Exception: pass
+            except Exception as e:
+                print("ACTION_ASSIGN_WARN:", e, flush=True)
 else:
-    helmet_glb = import_glb(os.path.join(ASSETS, "helmet.glb"))
-    if helmet_glb:
-        normalize_group(helmet_glb, 0.55, center=(0,0,1.0))
-        for o in helmet_glb:
-            o.parent = astro
-            o.location = (o.location.x, o.location.y, o.location.z)
+    print("ASTRONAUT_FALLBACK: procedural", flush=True)
 
 # Procedural suit layers (augment / fallback)
 add_cube("Torso", (0,0,0.55), (0.32,0.20,0.45), mat_suit, parent=astro, bevel=0.04)
@@ -584,23 +595,52 @@ glare.threshold = 1.0
 glare.size = 7
 glare.mix = -0.75
 lens = cnt.nodes.new("CompositorNodeLensdist")
-lens.inputs["Distort"].default_value = 0.0
-lens.inputs["Dispersion"].default_value = 0.0
+def set_lens_input(name, idx, val):
+    try:
+        lens.inputs[name].default_value = val
+        return lens.inputs[name]
+    except Exception:
+        try:
+            lens.inputs[idx].default_value = val
+            return lens.inputs[idx]
+        except Exception:
+            return None
+set_lens_input("Distort", 1, 0.0)
+set_lens_input("Dispersion", 2, 0.0)
 comp = cnt.nodes.new("CompositorNodeComposite")
 cnt.links.new(rl.outputs["Image"], glare.inputs[0])
 cnt.links.new(glare.outputs[0], lens.inputs[0])
 cnt.links.new(lens.outputs[0], comp.inputs[0])
 
 set_new_interp('LINEAR')
-for f, val in [(1,0.0),(120,0.0),(150,0.12),(270,0.12),(300,0.0),(900,0.0)]:
-    lens.inputs["Distort"].default_value = val
-    lens.inputs["Distort"].keyframe_insert(data_path="default_value", frame=f)
+dist_input = None
+try:
+    dist_input = lens.inputs["Distort"]
+except Exception:
+    try:
+        dist_input = lens.inputs[1]
+    except Exception:
+        dist_input = None
+if dist_input is not None:
+    for f, val in [(1,0.0),(120,0.0),(150,0.12),(270,0.12),(300,0.0),(900,0.0)]:
+        dist_input.default_value = val
+        dist_input.keyframe_insert(data_path="default_value", frame=f)
 
 # Render frames
-for f in range(a.start, a.end+1):
-    scene.frame_set(f)
-    path = os.path.join(a.out, f"f_{f:04d}.png")
-    scene.render.filepath = path
-    bpy.ops.render.render(write_still=True)
-    print(f"RENDERED {f}", flush=True)
-print("BLACKHOLE_DONE", flush=True)
+import traceback
+try:
+    for f in range(a.start, a.end+1):
+        scene.frame_set(f)
+        path = os.path.join(OUT, f"f_{f:04d}.png")
+        scene.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        print(f"RENDERED {f}", flush=True)
+    produced = [x for x in os.listdir(OUT) if x.endswith(".png")]
+    expected = a.end - a.start + 1
+    print(f"FRAMES_PRODUCED={len(produced)} EXPECTED={expected}", flush=True)
+    if len(produced) < expected:
+        raise RuntimeError(f"Missing frames: expected {expected}, got {len(produced)}")
+    print("BLACKHOLE_DONE", flush=True)
+except Exception:
+    traceback.print_exc()
+    raise
