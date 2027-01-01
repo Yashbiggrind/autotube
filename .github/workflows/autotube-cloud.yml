@@ -1,11 +1,7 @@
 name: autotube-cloud
 
 on:
-  schedule:
-    - cron: "0 * * * *"
   workflow_dispatch: {}
-  push:
-    branches: [main]
 
 concurrency:
   group: autotube-cloud
@@ -18,7 +14,7 @@ jobs:
   run:
     if: vars.AUTOTUBE_STOP != '1'
     runs-on: ubuntu-latest
-    timeout-minutes: 420
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
 

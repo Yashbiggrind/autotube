@@ -211,7 +211,14 @@ async def _tts_all(scenes, folder):
             except Exception as ex:
                 log(f"tts scene {i} attempt {attempt + 1} failed: {ex}")
                 if attempt == 2:
-                    raise
+                    try:
+                        from gtts import gTTS
+                        gTTS(text=s["narration"], lang="en").save(str(p))
+                        log(f"tts scene {i}: gTTS fallback used")
+                        break
+                    except Exception as gex:
+                        log(f"gTTS fallback failed: {gex}")
+                        raise
                 await asyncio.sleep(3)
         paths.append(p)
     return paths

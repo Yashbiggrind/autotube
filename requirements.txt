@@ -11,3 +11,5 @@ numpy
 scipy
 soundfile
 kaggle
+opencv-python-headless
+pillow
