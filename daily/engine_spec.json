@@ -1,0 +1,22 @@
+{
+  "id": "how-a-petrol-engine-works",
+  "title": "How a Petrol Car Engine Works",
+  "description": "The four-stroke cycle of a petrol engine in 3D: intake, compression, power, exhaust.",
+  "topic": "How a petrol car engine works - four-stroke cycle",
+  "duration": 15,
+  "fps": 30,
+  "resolution": [1080, 1920],
+  "voice": "en-US-AndrewMultilingualNeural",
+  "rate": "+4%",
+  "pitch": "-2Hz",
+  "narration": "Ever wondered how a car turns fuel into motion? Air and fuel enter, then the piston compresses. A spark ignites it, pushing the piston down. Exhaust escapes, and the cycle repeats. That's how fuel becomes motion!",
+  "sfx": [
+    {"t": 0.3, "type": "whoosh"},
+    {"t": 3.0, "type": "riser"},
+    {"t": 6.5, "type": "spark"},
+    {"t": 8.0, "type": "impact"},
+    {"t": 13.0, "type": "pop"}
+  ],
+  "created": "2027-01-01T00:00:00",
+  "template_id": "engine-four-stroke"
+}

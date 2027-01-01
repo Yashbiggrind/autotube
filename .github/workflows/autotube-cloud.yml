@@ -78,7 +78,7 @@ jobs:
           REDDIT_SUBS: ${{ vars.REDDIT_SUBS || 'todayilearned,space' }}
           USE_HACKERNEWS: ${{ vars.USE_HACKERNEWS || '1' }}
         run: |
-          python daily/find_topic.py
+          cp daily/engine_spec.json daily/job_spec.json
           python daily/make_audio.py
 
       - name: Prepare Kaggle job dataset
