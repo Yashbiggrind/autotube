@@ -3,14 +3,14 @@ on:
   workflow_dispatch:
     inputs:
       total_frames:
-        description: "Total frames (script requires 900)"
+        description: "Total frames (900)"
         default: "900"
       workers:
-        description: "Parallel render shards"
-        default: "20"
+        description: "Parallel shards"
+        default: "10"
       samples:
         description: "Cycles samples"
-        default: "16"
+        default: "12"
 
 permissions:
   contents: read
@@ -36,9 +36,9 @@ jobs:
           workers = int(os.environ['WORKERS'])
           per = math.ceil(total / workers)
           chunks = [{"start": i*per+1, "end": min((i+1)*per, total)} for i in range(workers) if i*per+1 <= total]
-          print(json.dumps(chunks))
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               f.write("chunks=" + json.dumps(chunks) + "\n")
+          print(json.dumps(chunks))
           PY
 
   render:
@@ -51,19 +51,51 @@ jobs:
         chunk: ${{ fromJson(needs.plan.outputs.chunks) }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Cache Blender
+        id: cache-blender
+        uses: actions/cache@v4
+        with:
+          path: /home/runner/blender
+          key: blender-5.3.1-linux-x64
+
       - name: Install Blender 5.3.1 + deps
+        if: steps.cache-blender.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq wget xz-utils libx11-6 libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libxkbcommon0 libegl1 ffmpeg fonts-dejavu-core
           wget -q -O /tmp/blender.tar.xz https://download.blender.org/release/Blender5.3/blender-5.3.1-linux-x64.tar.xz
-          mkdir -p /opt/blender && tar -xf /tmp/blender.tar.xz -C /opt/blender --strip-components=1
-          chmod +x /opt/blender/blender
-          /opt/blender/blender --version | head -1
-      - name: Render frames ${{ matrix.chunk.start }}-${{ matrix.chunk.end }}
+          mkdir -p /home/runner/blender
+          tar -xf /tmp/blender.tar.xz -C /home/runner/blender --strip-components=1
+          chmod +x /home/runner/blender/blender
+          /home/runner/blender/blender --version | head -1
+
+      - name: Download free 3D assets
         run: |
-          /opt/blender/blender --factory-startup -b -P scenes/blackhole_3d.py -- \
+          mkdir -p assets
+          curl -L --fail --retry 3 -o assets/astronaut.glb https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/3D%20Models/Astronaut.glb || true
+          curl -L --fail --retry 3 -o assets/helmet.glb https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/master/2.0/DamagedHelmet/glTF-Binary/DamagedHelmet.glb || true
+          curl -L --fail --retry 3 -o assets/blackhole.glb https://huggingface.co/datasets/hxrrrrri/3d-interactive-assests/resolve/main/blackhole_blue.glb || true
+          curl -L --fail --retry 3 -o assets/space_night_1k.hdr https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/satara_night_1k.hdr || true
+          ls -lh assets
+
+      - name: Render frames
+        run: |
+          /home/runner/blender/blender --factory-startup -b -P scenes/blackhole_3d.py -- \
             --start ${{ matrix.chunk.start }} --end ${{ matrix.chunk.end }} \
             --out frames --samples ${{ inputs.samples }} --w 1080 --h 1920
+
       - name: Upload frames
         uses: actions/upload-artifact@v4
         with:
@@ -80,43 +112,35 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
       - name: Install audio deps
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-dejavu-core espeak-ng
           pip install edge-tts gTTS numpy scipy soundfile
+
       - name: Download all frames
         uses: actions/download-artifact@v4
         with:
           pattern: frames-*
           merge-multiple: true
           path: frames
-      - name: Verify 900 frames
+
+      - name: Verify frames
         run: |
           count=$(ls frames/f_*.png 2>/dev/null | wc -l)
           echo "Frames: $count"
           test "$count" -eq 900
+
       - name: Generate audio + captions
         run: python daily/make_audio_blackhole.py
-      - name: Normalize script endings
-        run: sed -i 's/\r$//' daily/assemble_blackhole.sh
+
       - name: Assemble final MP4
         run: bash daily/assemble_blackhole.sh
-      - name: Upload final video artifact
+
+      - name: Upload final video
         uses: actions/upload-artifact@v4
         with:
           name: final-blackhole-video
           path: final_blackhole.mp4
           retention-days: 7
-      - name: Optional YouTube upload
-        env:
-          YT_TOKEN_JSON: ${{ secrets.YT_TOKEN_JSON }}
-          CLIENT_SECRET_JSON: ${{ secrets.CLIENT_SECRET_JSON }}
-        run: |
-          if [ -n "$YT_TOKEN_JSON" ] && [ -f daily/upload_daily.py ]; then
-            printf '%s' "$YT_TOKEN_JSON" > token.json
-            printf '%s' "$CLIENT_SECRET_JSON" > client_secret.json
-            python daily/upload_daily.py --video final_blackhole.mp4 --spec daily/blackhole_spec.json || echo "YouTube upload skipped/failed"
-          else
-            echo "No YouTube token or upload_daily.py; skipping upload"
-          fi
