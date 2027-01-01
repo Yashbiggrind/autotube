@@ -1,0 +1,51 @@
+name: blackhole-heal
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  heal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check last render run
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh run list --workflow blackhole-render.yml --limit 1 \
+            --json databaseId,status,conclusion,attempt,headSha \
+            > last.json
+          cat last.json
+          STATUS=$(python3 -c "import json; print(json.load(open('last.json'))[0]['status'])")
+          CONCLUSION=$(python3 -c "import json; print(json.load(open('last.json'))[0]['conclusion'] or 'null')")
+          RUN_ID=$(python3 -c "import json; print(json.load(open('last.json'))[0]['databaseId'])")
+          ATTEMPT=$(python3 -c "import json; print(json.load(open('last.json'))[0]['attempt'])")
+          echo "status=$STATUS conclusion=$CONCLUSION attempt=$ATTEMPT run_id=$RUN_ID"
+
+          SHOULD_RETRY=false
+          if [ "$STATUS" = "completed" ] && [ "$CONCLUSION" = "failure" ]; then
+            if [ "$ATTEMPT" -ge 5 ]; then
+              echo "Max attempts ($ATTEMPT) reached â€” stopping auto-heal"
+            else
+              SHOULD_RETRY=true
+            fi
+          fi
+          echo "should_retry=$SHOULD_RETRY" >> $GITHUB_OUTPUT
+          echo "run_id=$RUN_ID" >> $GITHUB_OUTPUT
+          echo "attempt=$ATTEMPT" >> $GITHUB_OUTPUT
+
+      - name: Retry failed jobs
+        if: steps.check.outputs.should_retry == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "Auto-heal: rerun failed jobs of run ${{ steps.check.outputs.run_id }} (attempt ${{ steps.check.outputs.attempt }})"
+          gh run rerun ${{ steps.check.outputs.run_id }} --failed

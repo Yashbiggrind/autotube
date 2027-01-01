@@ -6,16 +6,23 @@ on:
         description: "Total frames (900)"
         default: "900"
       workers:
-        description: "Parallel shards"
-        default: "6"
+        description: "Shards"
+        default: "15"
       samples:
         description: "Cycles samples"
         default: "16"
+      shards_only:
+        description: "Comma-separated ranges (e.g. 1-60,121-180). Empty = all."
+        default: ""
+
 permissions:
   contents: read
+  actions: write
+
 concurrency:
   group: blackhole-render
   cancel-in-progress: false
+
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -26,17 +33,27 @@ jobs:
         env:
           TOTAL: ${{ inputs.total_frames }}
           WORKERS: ${{ inputs.workers }}
+          SHARDS_ONLY: ${{ inputs.shards_only }}
         run: |
           python - <<'PY'
           import os, json, math
           total = int(os.environ['TOTAL'])
           workers = int(os.environ['WORKERS'])
-          per = math.ceil(total / workers)
-          chunks = [{"start": i*per+1, "end": min((i+1)*per, total)} for i in range(workers) if i*per+1 <= total]
+          only = os.environ.get('SHARDS_ONLY', '').strip()
+          if only:
+              chunks = []
+              for part in only.split(','):
+                  s, e = part.split('-')
+                  chunks.append({"start": int(s), "end": int(e)})
+          else:
+              per = math.ceil(total / workers)
+              chunks = [{"start": i*per+1, "end": min((i+1)*per, total)}
+                        for i in range(workers) if i*per+1 <= total]
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               f.write("chunks=" + json.dumps(chunks) + "\n")
-          print(json.dumps(chunks))
+          print("CHUNKS:", json.dumps(chunks))
           PY
+
   render:
     needs: plan
     runs-on: ubuntu-latest
@@ -47,7 +64,8 @@ jobs:
         chunk: ${{ fromJson(needs.plan.outputs.chunks) }}
     steps:
       - uses: actions/checkout@v4
-      - name: Free disk space
+
+      - name: Free disk space (KEEP swap)
         uses: jlumbroso/free-disk-space@v1.3.1
         with:
           tool-cache: true
@@ -57,6 +75,7 @@ jobs:
           large-packages: true
           docker-images: true
           swap-storage: false
+
       - name: Install Blender 5.3.1 + deps
         run: |
           sudo apt-get update -qq
@@ -69,6 +88,7 @@ jobs:
           fi
           /opt/blender/blender --version | head -1
           test -x /opt/blender/blender
+
       - name: Download free 3D assets
         run: |
           mkdir -p assets
@@ -78,35 +98,64 @@ jobs:
           curl -L --fail --retry 3 -o assets/helmet.glb https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/master/2.0/DamagedHelmet/glTF-Binary/DamagedHelmet.glb
           curl -L --fail --retry 3 -o assets/space_night_1k.hdr https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/satara_night_1k.hdr || true
           curl -L --fail --retry 3 -o assets/blackhole.glb https://huggingface.co/datasets/hxrrrrri/3d-interactive-assests/resolve/main/blackhole_blue.glb || true
-          curl -L --fail --retry 3 -o assets/astronaut.glb https://raw.githubusercontent.com/nasa/NASA-3D-Resources/master/3D%20Models/Astronaut.glb || true
           ls -lh assets
-          test -s assets/xbot.glb
-      - name: Render frames
+
+      - name: Restore checkpoint from prior attempts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: frames-${{ matrix.chunk.start }}-${{ matrix.chunk.end }}
+          path: frames
+        continue-on-error: true
+
+      - name: Render frames (sub-batched, resilient)
+        timeout-minutes: 100
         run: |
-          set -e
           START=${{ matrix.chunk.start }}
           END=${{ matrix.chunk.end }}
+          EXISTING=$(ls frames/f_*.png 2>/dev/null | wc -l)
+          echo "EXISTING_FRAMES=$EXISTING"
+
           for ((s=START; s<=END; s+=15)); do
             e=$((s+14))
             if [ "$e" -gt "$END" ]; then e=$END; fi
-            echo "Sub-batch $s-$e"
-            /opt/blender/blender --factory-startup -b --python-exit-code 1 -P scenes/blackhole_3d.py -- \
-              --start "$s" --end "$e" --out frames --samples ${{ inputs.samples }} --w 1080 --h 1920
+            echo "=== Sub-batch $s-$e ==="
+            /opt/blender/blender --factory-startup -b --python-exit-code 1 \
+              -P scenes/blackhole_3d.py -- \
+              --start "$s" --end "$e" --out frames --samples ${{ inputs.samples }} --w 1080 --h 1920 \
+              || echo "SUBBATCH_FAILED $s-$e (continuing)"
           done
+
           EXPECTED=$((END - START + 1))
           COUNT=$(ls frames/f_*.png 2>/dev/null | wc -l)
           echo "SHARD_FRAMES=$COUNT EXPECTED=$EXPECTED"
-          test "$COUNT" -eq "$EXPECTED"
-      - name: Upload frames
-        if: success()
+          if [ "$COUNT" -eq 0 ]; then
+            echo "NO_FRAMES_PRODUCED"
+            exit 1
+          fi
+
+      - name: Upload frames (always, even after step timeout)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: frames-${{ matrix.chunk.start }}-${{ matrix.chunk.end }}
           path: frames/
-          if-no-files-found: error
-          retention-days: 1
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Fail shard if incomplete
+        if: always()
+        run: |
+          EXPECTED=$(( ${{ matrix.chunk.end }} - ${{ matrix.chunk.start }} + 1 ))
+          COUNT=$(ls frames/f_*.png 2>/dev/null | wc -l)
+          echo "SHARD_FINAL $COUNT / $EXPECTED"
+          if [ "$COUNT" -lt "$EXPECTED" ]; then
+            echo "SHARD_INCOMPLETE â€” heal workflow will retry from checkpoint"
+            exit 1
+          fi
+
   assemble:
     needs: render
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -114,29 +163,89 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install audio deps
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core espeak-ng
-          pip install edge-tts gTTS numpy scipy soundfile
+
       - name: Download all frames
         uses: actions/download-artifact@v4
         with:
           pattern: frames-*
           merge-multiple: true
           path: frames
-      - name: Verify frames
+        continue-on-error: true
+
+      - name: Check completeness + build missing report
+        id: check
         run: |
           count=$(ls frames/f_*.png 2>/dev/null | wc -l)
-          echo "Frames: $count"
-          test "$count" -eq 900
+          echo "Total frames: $count / 900"
+
+          if [ "$count" -lt 900 ]; then
+            python3 - <<'PY'
+          import os
+          present = set()
+          for f in os.listdir("frames"):
+              if f.startswith("f_") and f.endswith(".png"):
+                  try:
+                      n = int(f[2:6])
+                      if os.path.getsize(f"frames/{f}") > 1000:
+                          present.add(n)
+                  except Exception:
+                      pass
+          missing = sorted(set(range(1, 901)) - present)
+          print(f"MISSING_COUNT={len(missing)}")
+          ranges = []
+          if missing:
+              start = prev = missing[0]
+              for n in missing[1:]:
+                  if n == prev + 1:
+                      prev = n
+                  else:
+                      ranges.append((start, prev))
+                      start = prev = n
+              ranges.append((start, prev))
+          with open("missing.txt", "w") as fh:
+              for s, e in ranges:
+                  fh.write(f"{s}-{e}\n")
+          print("MISSING_RANGES:", ranges)
+          PY
+            echo "complete=false" >> $GITHUB_OUTPUT
+          else
+            echo "complete=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Upload missing report
+        if: steps.check.outputs.complete == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: missing-report
+          path: missing.txt
+          retention-days: 7
+
+      - name: Install audio deps
+        if: steps.check.outputs.complete == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core espeak-ng
+          pip install edge-tts gTTS numpy scipy soundfile
+
       - name: Generate audio + captions
+        if: steps.check.outputs.complete == 'true'
         run: python daily/make_audio_blackhole.py
+
       - name: Assemble final MP4
+        if: steps.check.outputs.complete == 'true'
         run: bash daily/assemble_blackhole.sh
+
       - name: Upload final video
+        if: steps.check.outputs.complete == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: final-blackhole-video
           path: final_blackhole.mp4
           retention-days: 7
+
+      - name: Fail if incomplete
+        if: steps.check.outputs.complete == 'false'
+        run: |
+          echo "INCOMPLETE: some frames missing â€” heal workflow will retry."
+          cat missing.txt
+          exit 1
