@@ -2,8 +2,8 @@ name: daily-video
 on:
   workflow_dispatch: {}
   # To enable the daily run, remove the leading "# " on the next 2 lines:
-  # schedule:
-  #   - cron: "30 13 * * *"   # 13:30 UTC = 19:00 IST
+  schedule:
+    - cron: "30 13 * * *"   # 13:30 UTC = 19:00 IST
 
 permissions:
   contents: write
