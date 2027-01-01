@@ -194,7 +194,17 @@ def add_area(name, loc, energy, size, color, look_at):
     return o
 
 def import_glb(path):
-    if not os.path.exists(path):
+    if not os.path.exists(path) or os.path.getsize(path) < 10000:
+        print(f"ASSET_SKIP_SMALL: {path}", flush=True)
+        return []
+    try:
+        with open(path, "rb") as fh:
+            magic = fh.read(4)
+        if magic != b"glTF":
+            print(f"ASSET_SKIP_NOT_GLB: {path} magic={magic!r}", flush=True)
+            return []
+    except Exception as e:
+        print(f"ASSET_READ_FAIL: {path} {e}", flush=True)
         return []
     try:
         bpy.ops.preferences.addon_enable(module="io_scene_gltf2")
@@ -204,11 +214,12 @@ def import_glb(path):
     try:
         bpy.ops.import_scene.gltf(filepath=path)
     except Exception as e:
-        print("GLB import failed:", path, e, flush=True)
+        print(f"GLB_IMPORT_FAILED: {path} -> {e}", flush=True)
         return []
     new = [o for o in bpy.data.objects if o not in before]
-    print(f"IMPORTED {os.path.basename(path)}: {len(new)} objects", flush=True)
+    print(f"GLB_IMPORTED: {os.path.basename(path)} objects={len(new)}", flush=True)
     return new
+
 
 def normalize_group(objs, target_height, center=(0,0,0)):
     if not objs: return
@@ -414,7 +425,7 @@ bpy.ops.object.empty_add(type='PLAIN_AXES', location=(-4,-8,1.5))
 astro = bpy.context.object; astro.name = "Astronaut"
 
 astro_glb = []
-for candidate in ("astronaut.glb", "xbot.glb", "robot.glb", "helmet.glb"):
+for candidate in ("xbot.glb", "soldier.glb", "robot.glb", "astronaut.glb", "helmet.glb"):
     astro_glb = import_glb(os.path.join(ASSETS, candidate))
     if astro_glb:
         print("ASTRONAUT_MODEL_USED:", candidate, flush=True)
@@ -583,63 +594,105 @@ disk_spin.rotation_euler.z = math.tau; disk_spin.keyframe_insert(data_path="rota
 arc_parent.rotation_euler.z = 0.0; arc_parent.keyframe_insert(data_path="rotation_euler", frame=1)
 arc_parent.rotation_euler.z = math.tau*0.25; arc_parent.keyframe_insert(data_path="rotation_euler", frame=900)
 
-# Compositor: glare + animated lens distortion
-scene.use_nodes = True
-cnt = scene.node_tree
-cnt.nodes.clear()
-rl = cnt.nodes.new("CompositorNodeRLayers")
-glare = cnt.nodes.new("CompositorNodeGlare")
-glare.glare_type = 'FOG_GLOW'
-glare.quality = 'HIGH'
-glare.threshold = 1.0
-glare.size = 7
-glare.mix = -0.75
-lens = cnt.nodes.new("CompositorNodeLensdist")
-def set_lens_input(name, idx, val):
-    try:
-        lens.inputs[name].default_value = val
-        return lens.inputs[name]
-    except Exception:
-        try:
-            lens.inputs[idx].default_value = val
-            return lens.inputs[idx]
-        except Exception:
-            return None
-set_lens_input("Distort", 1, 0.0)
-set_lens_input("Dispersion", 2, 0.0)
-comp = cnt.nodes.new("CompositorNodeComposite")
-cnt.links.new(rl.outputs["Image"], glare.inputs[0])
-cnt.links.new(glare.outputs[0], lens.inputs[0])
-cnt.links.new(lens.outputs[0], comp.inputs[0])
-
-set_new_interp('LINEAR')
-dist_input = None
+# Compositor (Blender 5.3 safe; skips gracefully if API unavailable)
 try:
-    dist_input = lens.inputs["Distort"]
-except Exception:
-    try:
-        dist_input = lens.inputs[1]
-    except Exception:
-        dist_input = None
-if dist_input is not None:
-    for f, val in [(1,0.0),(120,0.0),(150,0.12),(270,0.12),(300,0.0),(900,0.0)]:
-        dist_input.default_value = val
-        dist_input.keyframe_insert(data_path="default_value", frame=f)
+    comp_tree = None
+    if hasattr(scene, "compositing_node_group"):
+        ng = scene.compositing_node_group
+        if ng is None:
+            ng = bpy.data.node_groups.new("Compositor", "CompositorNodeTree")
+            scene.compositing_node_group = ng
+        has_out = False
+        try:
+            for it in ng.interface.items_tree:
+                if getattr(it, "in_out", None) == "OUTPUT":
+                    has_out = True
+        except Exception:
+            pass
+        if not has_out:
+            try:
+                ng.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+            except Exception:
+                pass
+        comp_tree = ng
+    elif hasattr(scene, "node_tree") and hasattr(scene, "use_nodes"):
+        scene.use_nodes = True
+        comp_tree = scene.node_tree
 
-# Render frames
+    if comp_tree is not None:
+        for n in list(comp_tree.nodes):
+            comp_tree.nodes.remove(n)
+        rl = comp_tree.nodes.new("CompositorNodeRLayers")
+        glare = comp_tree.nodes.new("CompositorNodeGlare")
+        try: glare.glare_type = "FOG_GLOW"
+        except Exception: pass
+        try: glare.quality = "HIGH"
+        except Exception: pass
+        try: glare.threshold = 1.0
+        except Exception: pass
+        try: glare.size = 7
+        except Exception: pass
+        try: glare.mix = -0.75
+        except Exception: pass
+        try:
+            glare.inputs[1].default_value = "Fog Glow"
+            glare.inputs[2].default_value = "High"
+            glare.inputs[3].default_value = 1.0
+            glare.inputs[7].default_value = 0.25
+        except Exception:
+            pass
+
+        out_node = None
+        for tname in ("NodeGroupOutput", "CompositorNodeComposite"):
+            try:
+                out_node = comp_tree.nodes.new(tname)
+                break
+            except Exception:
+                continue
+
+        if out_node is not None:
+            try:
+                comp_tree.links.new(rl.outputs["Image"], glare.inputs[0])
+                comp_tree.links.new(glare.outputs[0], out_node.inputs[0])
+                scene.render.use_compositing = True
+                print("COMPOSITOR_READY", flush=True)
+            except Exception as e:
+                print("COMPOSITOR_LINK_WARN:", e, flush=True)
+                scene.render.use_compositing = False
+        else:
+            print("COMPOSITOR_NO_OUTPUT_NODE", flush=True)
+            scene.render.use_compositing = False
+    else:
+        print("COMPOSITOR_UNAVAILABLE", flush=True)
+        scene.render.use_compositing = False
+except Exception as e:
+    print("COMPOSITOR_SKIPPED:", e, flush=True)
+    try:
+        scene.render.use_compositing = False
+    except Exception:
+        pass
+
 import traceback
 try:
-    for f in range(a.start, a.end+1):
-        scene.frame_set(f)
+    for f in range(a.start, a.end + 1):
         path = os.path.join(OUT, f"f_{f:04d}.png")
+        if os.path.exists(path) and os.path.getsize(path) > 1000:
+            print(f"SKIP_EXISTING {f}", flush=True)
+            continue
+        scene.frame_set(f)
         scene.render.filepath = path
         bpy.ops.render.render(write_still=True)
         print(f"RENDERED {f}", flush=True)
-    produced = [x for x in os.listdir(OUT) if x.endswith(".png")]
+
     expected = a.end - a.start + 1
-    print(f"FRAMES_PRODUCED={len(produced)} EXPECTED={expected}", flush=True)
-    if len(produced) < expected:
-        raise RuntimeError(f"Missing frames: expected {expected}, got {len(produced)}")
+    range_count = sum(
+        1 for f in range(a.start, a.end + 1)
+        if os.path.exists(os.path.join(OUT, f"f_{f:04d}.png"))
+        and os.path.getsize(os.path.join(OUT, f"f_{f:04d}.png")) > 1000
+    )
+    print(f"RANGE_FRAMES={range_count} EXPECTED={expected}", flush=True)
+    if range_count < expected:
+        raise RuntimeError(f"Missing frames: expected {expected}, got {range_count}")
     print("BLACKHOLE_DONE", flush=True)
 except Exception:
     traceback.print_exc()
