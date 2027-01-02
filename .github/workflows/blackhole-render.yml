@@ -105,6 +105,7 @@ jobs:
         with:
           pattern: frames-${{ matrix.chunk.start }}-${{ matrix.chunk.end }}
           path: frames
+          merge-multiple: true
         continue-on-error: true
 
       - name: Render frames (sub-batched, resilient)
