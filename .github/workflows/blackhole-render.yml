@@ -106,6 +106,8 @@ jobs:
           pattern: frames-${{ matrix.chunk.start }}-${{ matrix.chunk.end }}
           path: frames
           merge-multiple: true
+          run-id: 53185462811
+          github-token: ${{ secrets.GITHUB_TOKEN }}
         continue-on-error: true
 
       - name: Render frames (sub-batched, resilient)
