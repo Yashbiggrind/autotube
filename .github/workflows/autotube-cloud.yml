@@ -1,8 +1,12 @@
 name: autotube-cloud
 
 on:
-  workflow_dispatch: {}
-
+  workflow_dispatch:
+    inputs:
+      template_id:
+        description: 'blackhole-3d or engine-four-stroke'
+        default: 'blackhole-3d'
+        required: false
 concurrency:
   group: autotube-cloud
   cancel-in-progress: false
@@ -93,7 +97,8 @@ jobs:
           cp daily/job_spec.json job_dataset/
           cp daily/audio/mix_final.wav job_dataset/
           cp daily/audio/captions.srt job_dataset/
-          cp daily/render_cloud.py job_dataset/render_cloud.py
+                    cp daily/render_cloud.py job_dataset/render_cloud.py
+          cp scenes/blackhole_3d.py job_dataset/blackhole_3d.py
           cat > job_dataset/dataset-metadata.json <<EOF
           {"title":"autotube-job","id":"${KAGGLE_USERNAME}/autotube-job","licenses":[{"name":"CC0-1.0"}]}
           EOF
